@@ -245,12 +245,12 @@ or HTTP failure signals an error naming PATH so a tool call can report it."
            (json-object "type" "boolean" "description" description)))
     (list
      (list "compress" "compress"
-           "Replace consumed conversation ranges with self-contained summaries you write, identified by their refs. content = ONE plain string holding ALL ranges; each block starts with its 'm00150-m00220 optional topic' header line followed by that block's summary. Batch multiple ranges into ONE call. Use when content is genuinely consumed."
+           "Replace only the exact conversation ranges named by a compression notice or listed by bili.status with self-contained summaries you write, identified by their refs. You must not decide compression ranges yourself. Do not invent, substitute, merge, split, widen or narrow a range, and do not copy a range from the ACP tags unless the notice or bili.status listed it. Ranges the proxy did not list are not compressible. content = ONE plain string holding ALL ranges; each block starts with its 'mNNNNN-mNNNNN optional topic' header line followed by that block's summary. Write one block for every listed range and no block for any other range. Batch all listed ranges into ONE call. When a compression notice appears, include this compress call in the same multi-tool-call batch as the other tool calls you are issuing now, so it costs no separate tool-call round; never defer it to a later round. Use when content is genuinely consumed."
            (open-schema
             (json-object
              "content"
              (string-property
-              "ONE plain string holding ALL ranges to compress. Each block starts with its 'm00150-m00220 optional topic' header line followed by that block's summary markdown. A JSON-encoded array as that string is also accepted."))
+              "ONE plain string holding ALL ranges to compress. Each block starts with its 'mNNNNN-mNNNNN optional topic' header line followed by that block's summary markdown. The header range must be copied verbatim from the compression notice or bili.status; a range you chose yourself is forbidden. A JSON-encoded array as that string is also accepted."))
             nil))
      (list "decompress" "decompress"
            "Restores previously compressed content. Use when you need exact details lost in compression. By default restores one tier up. Use full:true for all the way to original messages. Use toFile to write to file instead of inflating context."
@@ -268,7 +268,7 @@ or HTTP failure signals an error naming PATH so a tool call can report it."
              "limit" (number-property "Max results (default 5)."))
             '("query")))
      (list "status" "acp_status"
-           "Show context usage and compressible ranges. No args = overview; pass scope/view/tool/sort/limit/archiveDetail for targeted listings."
+           "Show context usage and compressible ranges. No args = overview; pass scope/view/tool/sort/limit/archiveDetail for targeted listings. The compressible-ranges listing gives the exact ranges to pass to compress; call it when a compression notice appears without naming ranges. Never choose ranges from the ACP tags or by your own judgment."
            (open-schema
             (json-object
              "scope"         (string-property "uncompressed: history outside active blocks; compressed: block ledger; omit = default overview.")
@@ -659,7 +659,7 @@ window, and then names every compressible range so the agent folds them at once.
                       (gethash "startRef" range)
                       (gethash "endRef" range)
                       (gethash "tokens" range)))
-            (format stream "~%Write one summary per range and call the compress tool once, with content = one string holding every block: each block starts with its 'm00150-m00220 optional topic' header line followed by that block's summary. Keep exact file paths, symbol names, error strings, numbers, decisions and their reasons. Ranges the proxy did not list are not compressible.")))))))
+              (format stream "~%Write one summary per listed range and call the compress tool once, with content = one string holding every block: each block starts with its 'm00150-m00220 optional topic' header line followed by that block's summary. You must not choose compression ranges yourself. Never substitute a range from the ACP tags, never merge, split, widen or narrow a listed range, and never write a block for a range the proxy did not list. Keep exact file paths, symbol names, error strings, numbers, decisions and their reasons. Ranges the proxy did not list are not compressible.")))))))
 
 (-> bili--compression-contribution (conversation) (option t))
 (defun bili--compression-contribution (conversation)
