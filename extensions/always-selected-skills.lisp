@@ -3,7 +3,9 @@
 ;;;; -- Always-selected skills --
 
 (defparameter *always-selected-skill-names*
-  '("batch-processing"
+  '(
+    "using-superpowers"
+    "batch-processing"
     "correct-solution-first"
     "ponytail"
     )
