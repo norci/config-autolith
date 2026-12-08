@@ -93,22 +93,85 @@ markers alike."
                      thereis (blocked segment)))))))
 
 (defun openrouter-routing--healthy-p (endpoint)
-  "Return true when ENDPOINT's recent uptime is acceptable or unreported."
+  "Return true when both recent uptime windows of ENDPOINT are reported and clean.
+
+OpenRouter writes null for a window it cannot measure, which marks an outage
+or a retired endpoint instead of missing data, so an unreadable window fails."
   (loop for key in '("uptime_last_5m" "uptime_last_30m")
         always (let ((value (openrouter-routing--number (argo:json-get endpoint key))))
-                 (or (null value) (>= value 100)))))
+                 (and value (>= value 100)))))
 
-(defun openrouter-routing--blended-cost (endpoint)
-  "Return ENDPOINT's usage-weighted cost per million output tokens."
+(defparameter *openrouter-routing-weekdays*
+    '(("monday" . 0) ("tuesday" . 1) ("wednesday" . 2) ("thursday" . 3)
+      ("friday" . 4) ("saturday" . 5) ("sunday" . 6))
+  "UTC weekday names as OpenRouter spells them, numbered as DECODE-UNIVERSAL-TIME does.")
+
+(defun openrouter-routing--json-list (value)
+  "Return VALUE as a list; JSON arrays decode to vectors."
+  (cond ((vectorp value) (coerce value 'list))
+        ((listp value) value)
+        (t nil)))
+
+(defun openrouter-routing--day-index (entry)
+  "Return ENTRY's weekday numbered as DECODE-UNIVERSAL-TIME counts, or NIL.
+
+The endpoints API spells a day as a name; public pages spell it as a number
+counted from Sunday, the way Date#getUTCDay does, which puts Sunday at six in
+the Monday-zero numbering used here."
+  (cond ((integerp entry)
+         (and (<= 0 entry 6) (mod (+ entry 6) 7)))
+        ((stringp entry)
+         (cdr (assoc (string-downcase entry)
+                     *openrouter-routing-weekdays*
+                     :test #'string=)))
+        (t nil)))
+
+(defun openrouter-routing--day-p (override weekday)
+  "Return true when OVERRIDE is in force on WEEKDAY, or names no days."
+  (let ((days (openrouter-routing--json-list (argo:json-get override "utc_days"))))
+    (or (null days)
+        (loop for entry in days
+              thereis (eql (openrouter-routing--day-index entry) weekday)))))
+
+(defun openrouter-routing--clock-p (override now-minutes)
+  "Return true when OVERRIDE's UTC window contains NOW-MINUTES.
+
+utc_start and utc_end count hundredths of an hour. An utc_end of zero runs to
+the end of the day, and a missing bound names the edge of the day."
+  (let* ((start (* 3/5 (or (openrouter-routing--number (argo:json-get override "utc_start")) 0)))
+         (raw-end (or (openrouter-routing--number (argo:json-get override "utc_end")) 0))
+         (end (if (zerop raw-end) 1440 (* 3/5 raw-end))))
+    (and (<= start now-minutes) (< now-minutes end))))
+
+(defun openrouter-routing--active-override (pricing now)
+  "Return PRICING's override in force at universal time NOW, or NIL."
+  (multiple-value-bind (second minute hour date month year weekday)
+      (decode-universal-time now 0)
+    (declare (ignore second date month year))
+    (let ((now-minutes (+ (* hour 60) minute)))
+      (loop for override in (openrouter-routing--json-list (argo:json-get pricing "overrides"))
+            when (and (openrouter-routing--day-p override weekday)
+                      (openrouter-routing--clock-p override now-minutes))
+              return override))))
+
+(defun openrouter-routing--blended-cost (endpoint now)
+  "Return ENDPOINT's usage-weighted cost per million output tokens at NOW.
+
+The published prompt, completion and input_cache_read prices already carry the
+discount, so pricing.discount only explains the gap to the list price and must
+not be applied a second time. An override in force replaces those prices; the
+fields it leaves out keep the base price."
   (let* ((pricing (argo:json-get endpoint "pricing"))
+         (override (and (hash-table-p pricing)
+                        (openrouter-routing--active-override pricing now)))
          (num (lambda (key)
-                (openrouter-routing--number (and pricing (argo:json-get pricing key)))))
-         (multiplier (- 1d0 (or (funcall num "discount") 0d0)))
+                (or (and override (openrouter-routing--number (argo:json-get override key)))
+                    (openrouter-routing--number (and pricing (argo:json-get pricing key))))))
          (prompt (funcall num "prompt"))
          (cache (funcall num "input_cache_read"))
          (completion (funcall num "completion")))
     (when (and prompt cache completion)
-      #I(1d6 * multiplier * (completion + 50d0 * (0.9d0 * cache + (1d0 - 0.9d0) * prompt))))))
+      #I(1d6 * (completion + 50d0 * (0.9d0 * cache + (1d0 - 0.9d0) * prompt))))))
 
 (defun openrouter-routing--cheaper (left right)
   "Order two ranked endpoints by cost, then by tag."
@@ -116,23 +179,39 @@ markers alike."
       (and (= (getf left :cost) (getf right :cost))
            (string< (getf left :tag) (getf right :tag)))))
 
-(defun openrouter-routing--rank (endpoints)
-  "Return useable ENDPOINTS grouped by vendor, cheapest first in each group.
+(defun openrouter-routing--usable (endpoints)
+  "Return the endpoints of ENDPOINTS that routing may select.
+
+Health and the block list decide here; prices decide later, when a ranked
+entry asks for all three."
+  (let ((blocked-keys (openrouter-routing--blocked-keys)))
+    (loop for endpoint across (or endpoints (make-array 0))
+          when (and (openrouter-routing--healthy-p endpoint)
+                    (not (openrouter-routing--blocked-p endpoint blocked-keys)))
+            collect endpoint)))
+
+(defun openrouter-routing--output-ceiling (usable)
+  "Return the smallest output limit USABLE reports, or NIL when none reports one.
+
+An endpoint that reports no limit takes any size, so it never pulls the
+ceiling down."
+  (let ((limits (loop for endpoint in usable
+                      for limit = (openrouter-routing--number
+                                   (argo:json-get endpoint "max_completion_tokens"))
+                      when limit collect limit)))
+    (when limits (apply #'min limits))))
+
+(defun openrouter-routing--rank (usable now)
+  "Return USABLE grouped by vendor, cheapest first in each group.
 
 Vendors are ordered by their cheapest member so a fallback stays inside one
-vendor and keeps its prompt cache."
-  (let ((groups (make-hash-table :test #'equal))
-        (blocked-keys (openrouter-routing--blocked-keys)))
-    (loop for endpoint across (or endpoints (make-array 0))
+vendor and keeps its prompt cache. NOW fixes which time-of-day price applies."
+  (let ((groups (make-hash-table :test #'equal)))
+    (loop for endpoint in usable
           for tag = (argo:json-get endpoint "tag")
-          for cost = (and (stringp tag) (openrouter-routing--blended-cost endpoint))
-          when (and cost
-                    (openrouter-routing--healthy-p endpoint)
-                    (not (openrouter-routing--blocked-p endpoint blocked-keys)))
-            do (push (list :tag tag :cost cost
-                           :max-completion-tokens
-                           (openrouter-routing--number
-                            (argo:json-get endpoint "max_completion_tokens")))
+          for cost = (and (stringp tag) (openrouter-routing--blended-cost endpoint now))
+          when cost
+            do (push (list :tag tag :cost cost)
                      (gethash (openrouter-routing--vendor tag) groups)))
     (loop for group in (sort (loop for entries being the hash-values of groups
                                    collect (sort entries #'openrouter-routing--cheaper))
@@ -157,8 +236,9 @@ vendor and keeps its prompt cache."
                                  (ignore-errors
                                   (cl-rfc8628:oauth-credentials-access-token credentials)))
                             (uiop:getenv "OPENROUTER_API_KEY")))
-               (ranked (openrouter-routing--rank
-                        (openrouter-routing--endpoints model api-key))))
+                 (usable (openrouter-routing--usable
+                          (openrouter-routing--endpoints model api-key)))
+                 (ranked (openrouter-routing--rank usable (get-universal-time))))
           (if (null ranked)
               request
               (let* ((copy (argo:json-object-copy request))
@@ -172,7 +252,7 @@ vendor and keeps its prompt cache."
                       do (setf (aref order index) (getf entry :tag)))
                 (setf (gethash "order" provider) order)
                 (setf (gethash "provider" copy) provider)
-                (let ((ceiling (getf (first ranked) :max-completion-tokens))
+                  (let ((ceiling (openrouter-routing--output-ceiling usable))
                       (requested (openrouter-routing--number
                                   (argo:json-get copy "max_tokens"))))
                   (when (and ceiling requested (> requested ceiling))
