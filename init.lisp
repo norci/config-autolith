@@ -15,6 +15,7 @@
         ;; "personal-instructions"
         ;; "reminder"
         "web-search"
+	"workflow-tools"
 	))
 
 (setf *conversation-title-generation-output-tokens* 4096
