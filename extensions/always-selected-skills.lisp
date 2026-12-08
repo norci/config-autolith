@@ -4,7 +4,7 @@
 
 (defparameter *always-selected-skill-names*
   '(
-    ;; "using-superpowers"
+    "using-superpowers"
     "batch-processing"
     ;; "correct-solution-first"
     "ponytail"
@@ -94,7 +94,7 @@ by *SKILL-SELECTION-CHARACTER-LIMIT* counts selected skill instructions only."
 (defun skill--always-selected-contributions (catalog contributions)
   "Return CONTRIBUTIONS extended with the always-selected skill bodies from CATALOG."
   (let ((selected-characters
-          (skill--selected-instruction-characters contributions)))
+         (skill--selected-instruction-characters contributions)))
     (dolist (name *always-selected-skill-names* contributions)
       (let ((metadata (skill-catalog-find catalog name)))
         (if metadata

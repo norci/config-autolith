@@ -9,8 +9,8 @@
  :models '((:name "hy4"
             :description "Hunyuan hy4"
             :context-window 1048576
-            :reasoning-efforts ("none" "low" "medium" "high"))
+            :reasoning-efforts ("none" "minimal" "low" "medium" "high"))
            (:name "hy4-flash"
             :description "Hunyuan hy4 flash"
             :context-window 1048576
-            :reasoning-efforts ("none" "low" "medium" "high"))))
+            :reasoning-efforts ("none" "minimal" "low" "medium" "high"))))

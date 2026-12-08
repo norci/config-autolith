@@ -17,7 +17,7 @@
 ;;;; -- Policy --
 
 (defparameter *openrouter-routing-banned-vendors*
-    '("ultrafast" "Ambient" "baidu" "ionstream" "particle-ai")
+  '("ultrafast" "Ambient" "baidu" "ionstream" "particle-ai")
   "Vendor names, quantization and tag markers that routing never selects.")
 (defvar *openrouter-routing-cache* (make-hash-table :test #'equal)
   "Endpoint tables per model, as (expiry . endpoints).")
@@ -28,8 +28,8 @@
   "Return VALUE as a double float, or NIL when it does not carry a number."
   (cond ((numberp value) (coerce value 'double-float))
         ((stringp value) (ignore-errors
-                          (let ((*read-eval* nil))
-                            (coerce (read-from-string value) 'double-float))))
+                           (let ((*read-eval* nil))
+                             (coerce (read-from-string value) 'double-float))))
         (t nil)))
 
 (defun openrouter-routing--vendor-key (name)
@@ -52,7 +52,7 @@
                     (list (cons "Authorization" (concatenate 'string "Bearer " api-key)))))
          (url (format nil "https://openrouter.ai/api/v1/models/~A/endpoints" model))
          (body (dexador:get url :headers headers :force-string t :keep-alive nil
-                            :connect-timeout 3 :read-timeout 3))
+                            :connect-timeout 3 :read-timeout 6))
          (endpoints (argo:json-get (argo:json-get (argo:json-decode body) "data") "endpoints")))
     (if (vectorp endpoints) endpoints (make-array 0))))
 
@@ -61,17 +61,18 @@
 
 A failed refresh keeps the previous table, so one timeout never drops routing."
   (let* ((now (get-universal-time))
-         (entry (gethash model *openrouter-routing-cache*)))
+         (entry (gethash model *openrouter-routing-cache*))
+	 (interval 60))
     (if (and entry (< now (car entry)))
         (cdr entry)
         (handler-case
             (let ((endpoints (openrouter-routing--fetch-endpoints model api-key)))
               (setf (gethash model *openrouter-routing-cache*)
-                    (cons (+ now 300) endpoints))
+                    (cons (+ now interval) endpoints))
               endpoints)
           (error ()
             (if entry
-                (progn (setf (car entry) (+ now 300))
+                (progn (setf (car entry) (+ now interval))
                        (cdr entry))
                 (progn (remhash model *openrouter-routing-cache*) nil)))))))
 
@@ -102,8 +103,8 @@ or a retired endpoint instead of missing data, so an unreadable window fails."
                  (and value (>= value 100)))))
 
 (defparameter *openrouter-routing-weekdays*
-    '(("monday" . 0) ("tuesday" . 1) ("wednesday" . 2) ("thursday" . 3)
-      ("friday" . 4) ("saturday" . 5) ("sunday" . 6))
+  '(("monday" . 0) ("tuesday" . 1) ("wednesday" . 2) ("thursday" . 3)
+    ("friday" . 4) ("saturday" . 5) ("sunday" . 6))
   "UTC weekday names as OpenRouter spells them, numbered as DECODE-UNIVERSAL-TIME does.")
 
 (defun openrouter-routing--json-list (value)
@@ -152,7 +153,7 @@ the end of the day, and a missing bound names the edge of the day."
       (loop for override in (openrouter-routing--json-list (argo:json-get pricing "overrides"))
             when (and (openrouter-routing--day-p override weekday)
                       (openrouter-routing--clock-p override now-minutes))
-              return override))))
+            return override))))
 
 (defun openrouter-routing--blended-cost (endpoint now)
   "Return ENDPOINT's usage-weighted cost per million output tokens at NOW.
@@ -188,7 +189,7 @@ entry asks for all three."
     (loop for endpoint across (or endpoints (make-array 0))
           when (and (openrouter-routing--healthy-p endpoint)
                     (not (openrouter-routing--blocked-p endpoint blocked-keys)))
-            collect endpoint)))
+          collect endpoint)))
 
 (defun openrouter-routing--output-ceiling (usable)
   "Return the smallest output limit USABLE reports, or NIL when none reports one.
@@ -211,8 +212,8 @@ vendor and keeps its prompt cache. NOW fixes which time-of-day price applies."
           for tag = (argo:json-get endpoint "tag")
           for cost = (and (stringp tag) (openrouter-routing--blended-cost endpoint now))
           when cost
-            do (push (list :tag tag :cost cost)
-                     (gethash (openrouter-routing--vendor tag) groups)))
+          do (push (list :tag tag :cost cost)
+                   (gethash (openrouter-routing--vendor tag) groups)))
     (loop for group in (sort (loop for entries being the hash-values of groups
                                    collect (sort entries #'openrouter-routing--cheaper))
                              (lambda (left right)
@@ -234,11 +235,11 @@ vendor and keeps its prompt cache. NOW fixes which time-of-day price applies."
         request
         (let* ((api-key (or (and credentials
                                  (ignore-errors
-                                  (cl-rfc8628:oauth-credentials-access-token credentials)))
+                                   (cl-rfc8628:oauth-credentials-access-token credentials)))
                             (uiop:getenv "OPENROUTER_API_KEY")))
-                 (usable (openrouter-routing--usable
-                          (openrouter-routing--endpoints model api-key)))
-                 (ranked (openrouter-routing--rank usable (get-universal-time))))
+               (usable (openrouter-routing--usable
+                        (openrouter-routing--endpoints model api-key)))
+               (ranked (openrouter-routing--rank usable (get-universal-time))))
           (if (null ranked)
               request
               (let* ((copy (argo:json-object-copy request))
@@ -252,7 +253,7 @@ vendor and keeps its prompt cache. NOW fixes which time-of-day price applies."
                       do (setf (aref order index) (getf entry :tag)))
                 (setf (gethash "order" provider) order)
                 (setf (gethash "provider" copy) provider)
-                  (let ((ceiling (openrouter-routing--output-ceiling usable))
+                (let ((ceiling (openrouter-routing--output-ceiling usable))
                       (requested (openrouter-routing--number
                                   (argo:json-get copy "max_tokens"))))
                   (when (and ceiling requested (> requested ceiling))
