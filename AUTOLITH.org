@@ -39,6 +39,21 @@ a user-local init.lisp change, or a private image commit.
 - Removal condition: replace the helper with a registry-augmentation hook in
   MAKE-DEFAULT-TOOL-REGISTRY; each extension then calls that hook directly.
 - Classification: user-local init.lisp change.
+** resource.read requires every parameter
+
+- Problem: the builtin resource.read schema requires only URI, so a call can
+  omit every window, search, and correction parameter.
+- Behavior: extensions/resource-read-required-parameters.lisp rewrites the
+  advertised resource.read schema in every registry so required lists every
+  property, including corrects_previous. Calls must send each property;
+  irrelevant ones accept null. init.lisp loads it after tool-registry-augment.
+- Scope: user-local init.lisp change. Files: init.lisp,
+  extensions/resource-read-required-parameters.lisp.
+- Verification: the live registry's resource.read required vector equals its
+  property keys; a call with only URI is rejected with "required arguments are
+  missing"; a call with all ten properties (null for the irrelevant ones)
+  reads a workspace file; reloading the extension keeps one registrar.
+- Removal condition: delete the init.lisp entry and the extension file.
 * Candidates
 
 Record only concrete improvements with evidence of recurring value. Remove

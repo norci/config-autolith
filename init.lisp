@@ -8,6 +8,7 @@
       '(
 	"tool-registry-augment"
 	"models"
+	"resource-read-required-parameters"
 	"openrouter-routing"
         "always-selected-skills"
         "billion-context"
