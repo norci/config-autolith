@@ -4,9 +4,9 @@
 
 (defparameter *always-selected-skill-names*
   '(
-    "using-superpowers"
+    ;; "using-superpowers"
     "batch-processing"
-    "correct-solution-first"
+    ;; "correct-solution-first"
     "ponytail"
     )
   "Skill names whose bodies enter requests gated by *ALWAYS-SELECTED-SKILL-INJECTION-MODE*.")

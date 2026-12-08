@@ -1173,25 +1173,4 @@ element starts there (a stray close paren), or NIL when scanning reached END."
   (tool-registry-register registry (lisp-ast--edit-tool))
   registry)
 
-(defvar *lisp-ast-registry-wrapper* nil
-  "The exact wrapper this file installed on MAKE-DEFAULT-TOOL-REGISTRY.")
-
-(defun lisp-ast--install-registry-wrapper ()
-  "Wrap MAKE-DEFAULT-TOOL-REGISTRY once so every registry carries the tools."
-  (unless (eq (symbol-function 'make-default-tool-registry)
-              *lisp-ast-registry-wrapper*)
-    (let ((original (symbol-function 'make-default-tool-registry)))
-      (setf *lisp-ast-registry-wrapper*
-            (lambda (&rest arguments)
-              (lisp-ast-register-tools (apply original arguments)))
-            (symbol-function 'make-default-tool-registry)
-            *lisp-ast-registry-wrapper*))))
-
-(lisp-ast--install-registry-wrapper)
-
-;; mallet:suppress no-ignore-errors -- best-effort registration into a running application
-(ignore-errors
-  (when (boundp '*active-application*)
-    (let ((application *active-application*))
-      (when application
-        (lisp-ast-register-tools (application-tool-registry application))))))
+(augment-default-tool-registry 'lisp-ast-register-tools)

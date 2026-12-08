@@ -550,16 +550,7 @@ late proxy from being unused for the rest of the session."
     (when (and *bili-route-provider-traffic-p* (boundp '*configuration*))
       (bili-route-provider-endpoint))
     t))
-(defvar *bili-registry-wrapper* nil
-  "The exact wrapper this file installed on MAKE-DEFAULT-TOOL-REGISTRY.")
-
-(unless (eq (symbol-function 'make-default-tool-registry) *bili-registry-wrapper*)
-  (let ((original (symbol-function 'make-default-tool-registry)))
-    (setf *bili-registry-wrapper*
-          (lambda (&rest arguments)
-            (bili-register-tools (apply original arguments)))
-          (symbol-function 'make-default-tool-registry)
-          *bili-registry-wrapper*)))
+(augment-default-tool-registry 'bili-register-tools)
 
 (bili--activate-proxy)
 

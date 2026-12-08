@@ -6,21 +6,20 @@
         (load (merge-pathnames (format nil "autolith/extensions/~A.lisp" name)
                                (uiop:xdg-config-home))))
       '(
+	"tool-registry-augment"
 	"models"
 	"openrouter-routing"
         "always-selected-skills"
         "billion-context"
         "lisp-ast-tools"
-        "lisp-file-helpers"
-        "lisp-helper-autoload"
-        "personal-instructions"
-        "reminder"
+        ;; "personal-instructions"
+        ;; "reminder"
         "web-search"
 	))
 
-(setf *conversation-title-generation-output-tokens* 4096)
-
-(setf *permissions-model-token-budget* 32768)
+(setf *conversation-title-generation-output-tokens* 4096
+      *task-default-reasoning-effort* "high"
+      *permissions-model-token-budget* 32768)
 
 (setf dexador.util:*default-proxy* nil)
 

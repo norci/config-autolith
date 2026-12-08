@@ -82,19 +82,4 @@
                                '("query"))))
   registry)
 
-(defvar *web-search-registry-wrapper* nil
-  "The exact wrapper this file installed on MAKE-DEFAULT-TOOL-REGISTRY.")
-
-(unless (eq (symbol-function 'make-default-tool-registry) *web-search-registry-wrapper*)
-  (let ((original (symbol-function 'make-default-tool-registry)))
-    (setf *web-search-registry-wrapper*
-          (lambda (&rest arguments)
-            (web-search-register-tools (apply original arguments)))
-          (symbol-function 'make-default-tool-registry)
-          *web-search-registry-wrapper*)))
-
-(ignore-errors
-  (when (boundp '*active-application*)
-    (let ((application *active-application*))
-      (when application
-        (web-search-register-tools (application-tool-registry application))))))
+(augment-default-tool-registry 'web-search-register-tools)

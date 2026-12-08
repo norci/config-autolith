@@ -1,0 +1,45 @@
+#+title: Autolith project adaptations
+
+* Purpose
+
+This voluntary file records reusable ways Autolith adapts itself to this
+project. It supplements AGENTS.md and never overrides repository policy, user
+instructions, or capability boundaries. It contains documentation, not
+executable Lisp.
+
+* Project profile
+
+Record project-specific tools, workflows, and recurring friction only when they
+matter to future work.
+
+* Active adaptations
+
+For each adaptation, record its problem, behavior, scope and location,
+verification, and removal condition. State whether it is tracked project work,
+a user-local init.lisp change, or a private image commit.
+
+** Shared tool-registry augmentation
+
+- Problem: three extensions each duplicated the same private wrapper around
+  MAKE-DEFAULT-TOOL-REGISTRY; reloading a non-outermost extension stacked
+  another layer, and load order decided which wrapper was outermost.
+- Behavior: extensions/tool-registry-augment.lisp installs one shared wrapper
+  and keeps *TOOL-REGISTRY-AUGMENTATIONS* as a list of registrar symbols.
+  Each extension calls AUGMENT-DEFAULT-TOOL-REGISTRY once with its registrar
+  symbol, and init.lisp loads the helper first. Registering again keeps one
+  entry and resolves the symbol on every call, so reloading an extension
+  takes effect without stacking wrappers.
+- Scope: user-local init.lisp change. Files: init.lisp,
+  extensions/tool-registry-augment.lisp, extensions/billion-context.lisp,
+  extensions/lisp-ast-tools.lisp, extensions/web-search.lisp.
+- Verification: fresh worker with current Autolith loaded the four files;
+  MAKE-DEFAULT-TOOL-REGISTRY was #'AUGMENTED-MAKE-DEFAULT-TOOL-REGISTRY, the
+  list held the three registrar symbols once each after a reload, and a new
+  registry contained bili.*, lisp-ast.* and web.search.
+- Removal condition: replace the helper with a registry-augmentation hook in
+  MAKE-DEFAULT-TOOL-REGISTRY; each extension then calls that hook directly.
+- Classification: user-local init.lisp change.
+* Candidates
+
+Record only concrete improvements with evidence of recurring value. Remove
+discarded or obsolete candidates.
