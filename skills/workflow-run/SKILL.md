@@ -39,7 +39,7 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 | 波次进度 | `plan.update` `{steps}` |
 | 任务图状态机 | `workflow.run` `{action, directory, slug, ...}` |
 
-`child.spawn` 没有 `model`/`effort` 字段。子代理的 model 取自父代理配置；effort 在 spawn 时取 `*task-default-reasoning-effort*`，不是父代理当前 effort。要换 effort，在 spawn 前绑定这个变量，或等子代理 idle 后用 `child.update`。spawn 后主代理自动订阅该子代理，结束时收到回报，不用轮询。`task` 放 brief 全文，路径只作补充。
+`child.spawn` 没有 `model`/`effort` 字段。子代理的 model 取自父代理配置；effort 在 spawn 时取 `*task-default-reasoning-effort*`，不是父代理当前 effort。要换 effort，在 spawn 前绑定这个变量，或等子代理 idle 后用 `child.update`。spawn 后主代理自动订阅该子代理，结束时收到回报，不用轮询。`task` 放 brief 全文，路径只作补充。`workflow.run spawn` 会按 `role` 自动前置 `references/roles/<role>.md`。
 
 `workflow.run` 由扩展提供。`child.spawn`、`child.rename/update/remove/worktree`、`job.*` 由同一个 `task-orchestrator` 注册，它只管运行时。
 
@@ -70,7 +70,7 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 
 - `phases` 按交付阶段排；`tasks[].phase` 必须存在。
 - `dependsOn` 写任务 id；同 phase 内无依赖的任务并行。
-- `brief` 是路径时先找 `.agent-workflow/<slug>/`，再找仓库根；否则当纯文本。brief 放角色模板与任务正文。
+- `brief` 是路径时先找 `.agent-workflow/<slug>/`，再找仓库根；否则当纯文本。brief 只写任务正文；`spawn` 按 `role` 自动前置 `references/roles/<role>.md`。
 - `role` 默认 `dev`；`dev` 默认带隔离 worktree，其他角色不带；`isolation` 可覆盖。
 - `maxParallel` 默认 3，`retries` 默认 1，`threshold` 默认 0.5。
 - `merge.test` 写全量测试命令。
@@ -117,14 +117,14 @@ init → next → spawn → (等回报) → complete → next → spawn → … 
 
 ## 架构
 
-派 architect 子代理，无 isolation，名字 `architect`。任务正文取 `references/roles.md` 的 architect 段，补 spec 路径与运行目录。
+派 architect，无 isolation：`workflow.run spawn {directory, slug, name: "architect", role: "architect", task: "<spec 路径与运行目录>"}`。角色提示词自动前置。
 
 产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收判据。
-test-plan 先定最小测试矩阵：同一行为只在一个跨层用例或参数化表里证明；per-layer 复制用例视为设计缺陷，架构门禁与评审都要指出。
+test-plan 先定最小测试矩阵：同一行为只在一个跨层用例或参数化表里证明；per-layer 复制用例视为设计缺陷，架构门禁与评审都要指出。不得用 `jscpd:ignore` 掩盖重复，重复就删或合并。
 
 ## 架构门禁
 
-派一个 reviewer，无 isolation，名字 `gate`。任务正文取 `references/roles.md` 的门禁段。结果写 `reviews/architecture.md`。
+派 `gate`，role `gate`，无 isolation，任务写运行目录、spec、architecture、plan、全部 brief 的路径与 architect 名字。结果写 `reviews/architecture.md`。
 
 REVISE 时 gate 把 `reviews/architecture.md` 路径直接发给 architect；主线只计轮次，architect 改完回报 `@parent` 后给 gate 发 `re-review arch r<轮次>`。最多 2 轮。仍 REVISE 就停，把 findings 给用户。
 
@@ -134,15 +134,15 @@ REVISE 时 gate 把 `reviews/architecture.md` 路径直接发给 architect；主
 
 - 名字用 `spawn` 返回的实际名字（`<slug>-<id>`，重试 `-r2`）。
 - `isolation`：`{"baseline": "<git rev-parse HEAD 的结果>", "artifactKind": "commit-range"}`。
-- 任务正文 = brief 全文 + `references/roles.md` 的 dev 段。
+- 任务正文 = brief 全文；dev 提示词由 `spawn` 自动前置。
 
 dev 回报失败时把原因写进 `log.md`，该任务不派 reviewer，问用户。
 
 ## 评审
 
-用 `workflow.run` 时，在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写 `task/<id>` 与角度。spawn 后 `complete`；票齐后 `verify`。
+用 `workflow.run` 时，在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写运行目录、任务 id、角度、`task/<id>`、base、brief 与 architecture 路径、dev 名字。spawn 后 `complete`；票齐后 `verify`。
 
-任务正文取 `references/roles.md` 的 reviewer 段，补任务 id、`task/<id>`、brief 路径、角度。
+reviewer 提示词由 `spawn` 自动前置；角度判据在 `references/roles/reviewer.md`。
 
 reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文件路径直发 dev；回报 `@parent`：`PASS` 或 `FAIL <blocker 数> handoff=ok|fail`。
 
@@ -164,7 +164,7 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 ## 收尾
 
-派 2 个 reviewer 审 `base..tip` 的全量 diff，角度同评审，另加跨任务交互与回归。任务正文用 reviewer 段：brief 换成 `spec.md`，分支换成 `workflow/<slug>`，diff 用 `base..tip`。
+派 2 个 reviewer 审 `base..tip` 的全量 diff，角度同评审，另加跨任务交互与回归。role `reviewer`；brief 写运行目录、`spec.md`、`workflow/<slug>`、`base..tip`。
 
 有 FAIL 时派新 dev 修（isolation，baseline 取当前 tip），把 findings 路径放进新 dev 的 brief；合并后重审。
 
@@ -174,8 +174,8 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 ## 角色模板
 
-见 `references/roles.md`。派活时把对应段落整段放进 `child.spawn` 的 `task` 或任务 brief，尖括号处替换成实际值。
+`references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不会。brief 只写任务参数，不写角色规则。
 
 ## 资料来源
 
-协议与角色设计的来源见 `references/sources.md`。
+协议与角色设计的来源见 `~/.config/autolith/skills/workflow-run/references/sources.md`。

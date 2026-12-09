@@ -24,6 +24,14 @@
 (defparameter *workflow-journal-limit* 200
   "Retained journal entries per workflow.")
 
+(defparameter *workflow-role-directory*
+  (merge-pathnames
+   "skills/workflow-run/references/roles/"
+   (uiop:pathname-parent-directory-pathname
+    (or *load-truename*
+        (error "Load workflow-tools.lisp from its file to locate role prompts."))))
+  "Directory of role prompt files, one <role>.md per role. Rebind to relocate.")
+
 (defparameter *workflow-actions*
   '(("init" . workflow-action-init)
     ("next" . workflow-action-next)
@@ -42,6 +50,25 @@
   (error 'tool-error
          :message   (apply #'format nil format arguments)
          :tool-name "workflow.run"))
+
+(defun workflow--role-file (role)
+  "Return ROLE's prompt pathname, refusing names that could escape the role directory."
+  (unless (and (stringp role)
+               (plusp (length role))
+               (every (lambda (character)
+                        (or (alphanumericp character)
+                            (member character '(#\- #\_))))
+                      role))
+    (workflow--fail "Invalid workflow role ~S." role))
+  (merge-pathnames (format nil "~A.md" role) *workflow-role-directory*))
+
+(defun workflow--role-text (role)
+  "Return ROLE's prompt text, or fail with the path it expected."
+  (let ((path (workflow--role-file role)))
+    (unless (probe-file path)
+      (workflow--fail "No prompt for workflow role ~A; expected ~A." role path))
+    (string-trim '(#\Space #\Tab #\Newline #\Return)
+                 (uiop:read-file-string path))))
 
 (defun workflow--git (directory &rest arguments)
   "Run git ARGUMENTS in DIRECTORY. Return trimmed stdout, stderr, and exit code."
@@ -298,6 +325,17 @@
         (workflow--fail "verify.threshold must be a number between 0 and 1.")))
     spec))
 
+(defun workflow--validate-roles (spec)
+  "Fail unless every task role in SPEC has a prompt file."
+  (dolist (task (workflow-spec-tasks spec))
+    (let ((path (workflow--role-file (workflow-task-role task))))
+      (unless (probe-file path)
+        (workflow--fail "Task ~A names role ~A without a prompt at ~A."
+                        (workflow-task-id task)
+                        (workflow-task-role task)
+                        path))))
+  spec)
+
 (defun workflow--load-spec (repo state)
   (let ((path (merge-pathnames "spec.json"
                                (workflow--state-dir repo (getf state :slug)))))
@@ -427,8 +465,9 @@
                       (if (probe-file raw-spec)
                           (uiop:read-file-string raw-spec)
                           raw-spec)))
-         (parsed (when spec-text
-                   (workflow--validate-spec (workflow--parse-spec spec-text)))))
+           (parsed (when spec-text
+                     (workflow--validate-roles
+                      (workflow--validate-spec (workflow--parse-spec spec-text))))))
     (workflow--ensure-exclude repo)
     (multiple-value-bind (dirty error-output code)
         (workflow--git repo "status" "--porcelain")
@@ -484,12 +523,15 @@
 
 (defun workflow--spawn-legacy (context repo name role task)
   (let* ((baseline (workflow--rev-parse repo "HEAD"))
-         (isolation (when (string-equal role "dev")
-                      (workflow--isolation baseline))))
+         (isolation (when (and role (string-equal role "dev"))
+                      (workflow--isolation baseline)))
+         (text (if role
+                   (format nil "~A~%~%~A" (workflow--role-text role) task)
+                   task)))
     (let ((*tool-lisp-context* context))
       (if isolation
-          (child.spawn :name name :task task :isolation isolation)
-          (child.spawn :name name :task task)))))
+          (child.spawn :name name :task text :isolation isolation)
+          (child.spawn :name name :task text)))))
 
 (defun workflow--spawn-one (context repo state task baseline retries)
   (let* ((id (workflow-task-id task))
@@ -499,8 +541,9 @@
          (brief (workflow--brief-text repo (getf state :slug) task))
          (isolation (when (workflow-task-isolation task)
                       (workflow--isolation baseline)))
-         (text (format nil "~A~%~%Report back with:~%RESULT: PASS or FAIL~%COMMIT: <sha or none>~%SUMMARY: one line"
-                       brief)))
+           (text (format nil "~A~%~%~A"
+                         (workflow--role-text (workflow-task-role task))
+                         brief)))
     (unless entry
       (workflow--fail "Task ~A is not in state; re-init the workflow." id))
     (let ((*tool-lisp-context* context))
@@ -532,7 +575,7 @@
 (defun workflow-action-spawn (context repo slug state spec args)
   (let ((legacy-name (getf args :name))
         (legacy-task (getf args :task)))
-    (if (and (null spec) legacy-name legacy-task)
+      (if (and legacy-name legacy-task)
         (workflow--spawn-legacy context repo legacy-name (getf args :role) legacy-task)
         (progn
           (unless spec
@@ -785,8 +828,11 @@
                          :threshold (tool-argument arguments "threshold")
                          :branches (tool-argument arguments "branches")
                          :test (tool-argument arguments "test")))
-             (state (unless (string= action "init")
-                      (workflow--read-state repo slug)))
+               (state (unless (or (string= action "init")
+                                  (and (string= action "spawn")
+                                       (getf args :name)
+                                       (getf args :task)))
+                        (workflow--read-state repo slug)))
              (spec (and state (workflow--load-spec repo state)))
              (function (cdr (assoc action *workflow-actions* :test #'string=))))
         (unless function
@@ -802,7 +848,7 @@
    (make-instance 'workflow-run-tool
                   :namespace "workflow"
                   :name "run"
-                  :description "Spec-driven workflow engine. init stores a JSON spec of phases, tasks, dependencies, retries, and verify threshold. next lists ready tasks; spawn starts them as child agents (dev gets an isolated worktree); complete records pass/fail and retries; verify aggregates judge votes; merge integrates task branches; status reports progress; finish cleans up."
+                    :description "Spec-driven workflow engine. init stores a JSON spec of phases, tasks, dependencies, retries, and verify threshold. next lists ready tasks; spawn starts them as child agents with their role prompt from references/roles/<role>.md prepended (dev gets an isolated worktree); complete records pass/fail and retries; verify aggregates judge votes; merge integrates task branches; status reports progress; finish cleans up."
                   :parameters (tool-object-schema
                                (json-object
                                 "action" (tool-string-property "init, next, spawn, complete, verify, resume, merge, status, or finish.")
@@ -811,7 +857,7 @@
                                 "spec" (tool-string-property "Workflow spec as JSON or a path to a JSON file (init).")
                                 "tasks" (tool-string-property "Comma-separated task ids for spawn.")
                                 "name" (tool-string-property "Legacy ad-hoc child name for spawn.")
-                                "role" (tool-string-property "Legacy ad-hoc child role for spawn.")
+                                 "role" (tool-string-property "Legacy ad-hoc child role for spawn; its prompt is prepended from references/roles/<role>.md.")
                                 "task" (tool-string-property "Legacy ad-hoc child brief for spawn.")
                                 "result" (tool-string-property "pass or fail (complete).")
                                 "commit" (tool-string-property "Commit SHA reported by the child (complete).")
