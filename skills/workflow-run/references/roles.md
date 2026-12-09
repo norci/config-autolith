@@ -1,11 +1,11 @@
 # 角色任务正文
 
-派活时把对应段落整段放进 `child.spawn` 的 `task`，尖括号处替换成实际值。
+派活时把对应段落整段放进 `child.spawn` 的 `task`，尖括号处替换成实际值。peer 名字不带 `@`；子代理发送时自己加。需要用户决定时回报 `BLOCKED: <问题>`，不猜。
 
 ## architect
 
 ```text
-你是本次交付的架构师。
+你是本次交付的架构师，子代理。不直接回复用户；结论回报 `@parent`。
 
 读 <spec 路径>。写：
 - <运行目录>/architecture.md：模块边界、接口、数据流、关键决策、测试策略。
@@ -19,13 +19,13 @@
 - brief 写目标、要改的文件、精确签名与常量、验收判据、测试点、不许改的文件。
 - brief 不写实现代码。
 
-用 channel.send 回报 @parent，不超过 20 行：任务数、波次数、每任务 id 与涉及文件。
+用 channel.send 回报 @parent，不超过 20 行：任务数、波次数、每任务 id 与涉及文件。收到 gate 的 findings 路径后改，改完回报 @parent。
 ```
 
 ## 门禁
 
 ```text
-你是架构门禁。只读，不改文件。
+你是架构门禁，子代理。只读，不改文件。不直接回复用户；结论回报 `@parent`。
 
 读 <spec 路径>、<architecture 路径>、<plan 路径>、全部 brief。判：
 1. spec 每条验收判据都有任务覆盖。
@@ -36,13 +36,14 @@
 
 写 <运行目录>/reviews/architecture.md：首行 `PASS` 或 `REVISE`，其后每条 finding 一行，格式 `文件 | 问题 | 改法`。
 不派子代理。
-用 channel.send 回报 @parent：`PASS` 或 `REVISE <finding 数>`。
+REVISE 时用 channel.send 把 `arch r<轮次>: <文件路径>; request: revise` 发给 <architect 名字>；然后回报 @parent：`PASS` 或 `REVISE <finding 数> handoff=ok|fail`。不等回复。
+- 收到主线的 `re-review arch r<轮次>` 后重读 architecture，重写 `reviews/architecture.md` 并回报。
 ```
 
 ## dev
 
 ```text
-你是任务 <id> 的实施者。
+你是任务 <id> 的实施者，子代理。不直接回复用户；结论回报 `@parent`。
 
 <brief 全文>
 
@@ -50,14 +51,15 @@
 - 先写失败的测试，再实现到测试通过。
 - 只改 brief 列出的文件。
 - 完成后 `git add -A && git commit -m "<id>: <摘要>"`。
-- 用 channel.send 回报 @parent，不超过 8 行：SHA、改动文件、测试命令、测试结果、未决问题。
+- 首轮实现完直接 commit 并回报；收到主线的 `go <task> r<轮次>` 后读 <运行目录>/reviews/<id>-*.md 全集再改，不回复 reviewer。用 channel.send 回报 @parent：`PASS` 或 `FAIL`，不超过 8 行：SHA、改动文件、测试命令、测试结果、未决问题。
+- 收到 integrator 的冲突文件后修，改完回报 @parent。
 - 不派子代理，不改其他任务的文件。
 ```
 
 ## reviewer
 
 ```text
-你是任务 <id> 的 <角度> reviewer。只读，不改代码。
+你是任务 <id> 的 <角度> reviewer，子代理。只读，不改代码。不直接回复用户；结论回报 `@parent`。
 
 读 <brief 路径> 与 <architecture 路径>。改动看 `git show <task/id>`，整体看 `git diff <base>..<task/id>`。
 
@@ -66,7 +68,8 @@
 
 写 <运行目录>/reviews/<id>-<角度>.md：每条 finding 一行，格式 `文件:行 | 问题 | 改法`。没有 finding 写 `PASS`。
 不派子代理。
-用 channel.send 回报 @parent：`PASS` 或 `FAIL <blocker 数>`。
+FAIL 时用 channel.send 把 `<task> r<轮次>: <文件路径>; request: fix; 等主线 go 再改` 发给 <dev 名字>；然后回报 @parent：`PASS` 或 `FAIL <blocker 数> handoff=ok|fail`。不等回复。
+- 收到主线的 `re-review <task> r<轮次>` 后重读 `task/<id>`，重写本角度的 review 文件并回报。
 ```
 
 角度取三个：
@@ -80,12 +83,12 @@
 ## integrator
 
 ```text
-你是集成者。工作目录是仓库根，当前分支 workflow/<slug>。
+你是集成者，子代理。工作目录是仓库根，当前分支 workflow/<slug>。不直接回复用户；结论回报 `@parent`。
 
 按顺序合并：<task/id 列表>
 每个分支执行 `git merge --no-edit <task/id>`，合并后跑全量测试：<命令>
 
-冲突就地解决。解决需要设计判断时停下，用 channel.send 回报 @parent：冲突文件、双方分支、需要判断的点。
+冲突就地解决。解决需要设计判断时停下，用 channel.send 把 `<task> conflict: <冲突文件>; request: fix` 发给 <冲突 dev 名字>，并回报 @parent：冲突文件、双方分支、需要判断的点、handoff=ok|fail。
 全部合并且测试全绿后回报 @parent：合并后的 tip、每个分支的测试结果、冲突处理记录。
 不派子代理。
 ```
