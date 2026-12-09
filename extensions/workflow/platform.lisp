@@ -72,8 +72,9 @@
    :git #'workflow--git
    :rev-parse #'workflow--rev-parse
    :role-text (lambda (role) (workflow-role-text role role-directory))
-    :spawn (lambda (context &key name task isolation)
-             (let ((autolith::*tool-lisp-context* context))
-               (if isolation
-                   (autolith::child.spawn :name name :task task :isolation isolation)
-                    (autolith::child.spawn :name name :task task))))))
+   :spawn (lambda (context &key name task isolation)
+            (let ((autolith::*tool-lisp-context* context))
+              (handler-case
+                  (autolith::child.spawn :name name :task task :isolation isolation)
+                (error ()
+                  (autolith::child.spawn :name name :task task)))))))
