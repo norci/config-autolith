@@ -3,13 +3,14 @@
 		  (:TYPE :STDIO
 			 :COMMAND "bunx"
 			 :ARGUMENTS
-			 ("@blackwell-systems/agent-lsp"
+			 ("--bun"
+			  "@blackwell-systems/agent-lsp"
 			  "lisp:cl-lsp"
 			  "go:gopls"
-			  "javascript:bunx,typescript-language-server,--stdio"
-			  "python:bunx,-p,pyright,pyright-langserver,--stdio"
 			  "rust:rust-analyzer"
-			  "typescript:bunx,typescript-language-server,--stdio")
+			  "python:bunx,--bun,-p,pyright,pyright-langserver,--stdio"
+			  "javascript:bunx,--bun,typescript-language-server,--stdio"
+			  "typescript:bunx,--bun,typescript-language-server,--stdio")
 			 :DIRECTORY :WORKSPACE))
 	   (:NAME "hy-repl" :TRANSPORT
 		  (:TYPE :STDIO
@@ -23,9 +24,9 @@
 	   (:NAME "lightpanda" :TRANSPORT
 		  (:TYPE :STDIO
 			 :COMMAND "uvx"
-			 :ARGUMENTS ("--from" "lightpanda" "lightpanda" "mcp")
+			 :ARGUMENTS ("lightpanda" "mcp")
 			 :DIRECTORY :WORKSPACE)
-		  :APPROVAL :PROMPT
+		  :APPROVAL :READ-ONLY
 		  :STARTUP-TIMEOUT-SECONDS 60
 		  :TOOL-TIMEOUT-SECONDS 300)
 	   (:NAME "jscpd" :TRANSPORT
@@ -33,6 +34,6 @@
 			 :COMMAND "bunx"
 			 :ARGUMENTS ("--bun" "jscpd@latest" "--mcp")
 			 :DIRECTORY :WORKSPACE)
-		  :APPROVAL :PROMPT
+		  :APPROVAL :ALLOW
 		  :STARTUP-TIMEOUT-SECONDS 60
 		  :TOOL-TIMEOUT-SECONDS 300)))
