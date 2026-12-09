@@ -1,6 +1,6 @@
 ---
 name: workflow-run
-description: 用 workflow.run 编排交付时：spec 状态机驱动。
+description: 开发时：spec 状态机驱动。
 ---
 
 ## 主线边界
@@ -12,13 +12,9 @@ description: 用 workflow.run 编排交付时：spec 状态机驱动。
 spec 确认后，只读 spec、architecture、plan、子代理回报与 review 结论；源码与测试由子代理读。派活给路径与判据，不贴 diff。
 用户中途提出改范围、验收判据、测试策略或架构时，主线只做路由：不读源码/测试，不做设计。把请求交给 architect，更新 architecture、plan、test-plan 与受影响 brief，重跑架构门禁后再派 dev。纯文案、注释、行号偏移可直接做，但要写 log。
 
-## 适用
-
-多代理适合任务多、可并行、跨文件的交付。单任务直接做; 强耦合改动,一个 dev + 一个 reviewer；不要为每个小步骤建 agent。
+单任务直接做；强耦合改动，一个 dev + 一个 reviewer；不要为每个小步骤建 agent。
 
 ## 协议
-
-主线是控制面：spawn/complete/verify/merge、轮次、go 屏障、用户沟通。子代理是数据面：按名字直接 handoff，结果回报 `@parent`。
 
 - 只有主线回复用户；子代理不直接回复用户。
 - peer 消息只发：任务 id、轮次、artifact 路径、要对方做什么。不回执。
@@ -39,15 +35,13 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 | 波次进度 | `plan.update` `{steps}` |
 | 任务图状态机 | `workflow.run` `{action, directory, slug, ...}` |
 
-`child.spawn` 没有 `model`/`effort` 字段。子代理的 model 取自父代理配置；effort 在 spawn 时取 `*task-default-reasoning-effort*`，不是父代理当前 effort。要换 effort，在 spawn 前绑定这个变量，或等子代理 idle 后用 `child.update`。spawn 后主代理自动订阅该子代理，结束时收到回报，不用轮询。`task` 放 brief 全文，路径只作补充。`workflow.run spawn` 会按 `role` 自动前置 `references/roles/<role>.md`。
-
-`workflow.run` 由扩展提供。`child.spawn`、`child.rename/update/remove/worktree`、`job.*` 由同一个 `task-orchestrator` 注册，它只管运行时。
+`task` 放 brief 全文，路径只作补充。
 
 子代理可以按精确名字直接给兄弟 channel 发消息，不经主线转。规则：
 
 - 名字用 `child.spawn` 返回的实际名字；`workflow.run` 是 `<slug>-<id>`，重试是 `<slug>-<id>-rN`，不要写死 `dev-<id>`。
-- 给子代理的 task 文本里，peer 名不带 `@`（写 `slug-t1`），否则这段文本会作为 mention 副本投给 peer；子代理发送时自己加 `@`。
-- handoff 只发路径与一句指令；不回执。目标已删除时发不出去，回退为回报 `@parent`。
+- 给子代理的 task 文本里，peer 名不带 `@`（写 `slug-t1`）；子代理发送时自己加 `@`。
+- handoff 只发路径与一句指令；不回执。目标已删除时回报 `@parent`。
 - 结果与裁决仍回报 `@parent`：dev SHA、reviewer PASS/FAIL、gate PASS/REVISE、integrator 冲突/完成。
 
 ## spec
@@ -70,7 +64,7 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 
 - `phases` 按交付阶段排；`tasks[].phase` 必须存在。
 - `dependsOn` 写任务 id；同 phase 内无依赖的任务并行。
-- `brief` 是路径时先找 `.agent-workflow/<slug>/`，再找仓库根；否则当纯文本。brief 只写任务正文；`spawn` 按 `role` 自动前置 `references/roles/<role>.md`。
+- `brief` 是路径时先找 `.agent-workflow/<slug>/`，再找仓库根；否则当纯文本。brief 只写任务正文。
 - `role` 默认 `dev`；`dev` 默认带隔离 worktree，其他角色不带；`isolation` 可覆盖。
 - `maxParallel` 默认 3，`retries` 默认 1，`threshold` 默认 0.5。
 - `merge.test` 写全量测试命令。
@@ -80,9 +74,9 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 1. `init`：干净仓库里建 `workflow/<slug>`，写 spec，初始化 pending 任务。参数 `directory`、`slug`、`spec`。
 2. `next`：返回当前 phase 的 ready 集、running 数和 blocked；只读。
 3. `status`：phase 统计、ready、running、blocked、journal；只读。
-4. `spawn`：派 ready 集或 `tasks` 指定的任务；`dev` 带隔离 worktree。spawn 后不要轮询，等 channel 回报。
+4. `spawn`：派 ready 集或 `tasks` 指定的任务。spawn 后不要轮询，等 channel 回报。
 5. `complete`：收到回报后传 `task`、`result`（pass/fail）、`commit`、`note`。pass 带 `commit` 时建 `task/<id>` 分支；fail 在 `attempts <= retries` 时退回 pending。
-6. `verify`：`votes` 传 JSON 数组或逗号分隔的 true/false，`threshold` 传 0..1；返回 `real`、`realCount`、`total`。
+6. `verify`：`votes` 传 JSON 数组或逗号分隔的 true/false，`threshold` 传 0..1；输出 `real <true|false>`、`votes R/T`、`threshold X`。
 7. `merge`：默认按 spec 顺序合并已完成的 dev 分支，跑 `merge.test`；也可用 `branches` 指定。
 8. `finish`：输出 `base..HEAD` 日志，删 task 分支，删状态目录。
 9. `resume`：中断后把 `running` 退回 `pending`。
@@ -97,7 +91,6 @@ init → next → spawn → (等回报) → complete → next → spawn → … 
 - 同一任务重试后 `attempts` 递增，不要手工改。
 - `verify` 不派评审；评审用 `spawn` 派 reviewer 任务，收齐票再调。
 - `merge` 前确认要合并的任务已 `complete` 为 pass；`finish` 只在合并后调。
-- 子代理的 model 来自父代理配置；effort 在 spawn 时取 `*task-default-reasoning-effort*`（init.lisp 当前设为 high）。
 
 ## 准备
 
@@ -117,10 +110,9 @@ init → next → spawn → (等回报) → complete → next → spawn → … 
 
 ## 架构
 
-派 architect，无 isolation：`workflow.run spawn {directory, slug, name: "architect", role: "architect", task: "<spec 路径与运行目录>"}`。角色提示词自动前置。
+派 architect，无 isolation：`workflow.run spawn {directory, slug, name: "architect", role: "architect", task: "<spec 路径与运行目录>"}`。
 
 产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收判据。
-test-plan 先定最小测试矩阵：同一行为只在一个跨层用例或参数化表里证明；per-layer 复制用例视为设计缺陷，架构门禁与评审都要指出。不得用 `jscpd:ignore` 掩盖重复，重复就删或合并。
 
 ## 架构门禁
 
@@ -132,9 +124,8 @@ REVISE 时 gate 把 `reviews/architecture.md` 路径直接发给 architect；主
 
 用 `workflow.run` 时，把 plan.md 转成任务图 JSON：phase 按波次，dependsOn 按依赖，role `dev`，brief 指到 `tasks/<id>-brief.md`，maxParallel 取波次大小。`init` 后 `next` 取 ready，`spawn` 派发；每个 dev 回报后 `complete`，带 SHA。
 
-- 名字用 `spawn` 返回的实际名字（`<slug>-<id>`，重试 `-r2`）。
 - `isolation`：`{"baseline": "<git rev-parse HEAD 的结果>", "artifactKind": "commit-range"}`。
-- 任务正文 = brief 全文；dev 提示词由 `spawn` 自动前置。
+- 任务正文 = brief 全文。
 
 dev 回报失败时把原因写进 `log.md`，该任务不派 reviewer，问用户。
 
@@ -142,7 +133,7 @@ dev 回报失败时把原因写进 `log.md`，该任务不派 reviewer，问用�
 
 用 `workflow.run` 时，在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写运行目录、任务 id、角度、`task/<id>`、base、brief 与 architecture 路径、dev 名字。spawn 后 `complete`；票齐后 `verify`。
 
-reviewer 提示词由 `spawn` 自动前置；角度判据在 `references/roles/reviewer.md`。
+角度判据在 `references/roles/reviewer.md`。
 
 reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文件路径直发 dev；回报 `@parent`：`PASS` 或 `FAIL <blocker 数> handoff=ok|fail`。
 
@@ -156,8 +147,6 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 ## 集成
 
-用 `workflow.run` 时，`merge` 按 spec 顺序合并已完成的 dev 分支，跑 `merge.test`。
-
 冲突就地解决；需要设计判断时 integrator 把冲突文件直发对应 dev，并回报 `@parent` 双方分支。dev 改完回报新 SHA，主线重跑 `merge`。每波最多 3 次。
 
 本波集成通过后 `child.remove` 删掉本波 dev 与 reviewer。
@@ -170,12 +159,6 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 通过后把 `git log --oneline base..tip` 写进 `log.md`，回报用户分支名与提交列表。
 
-用 `workflow.run` 时 `finish` 输出日志、删 task 分支、删状态目录。
-
 ## 角色模板
 
 `references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不会。brief 只写任务参数，不写角色规则。
-
-## 资料来源
-
-协议与角色设计的来源见 `~/.config/autolith/skills/workflow-run/references/sources.md`。

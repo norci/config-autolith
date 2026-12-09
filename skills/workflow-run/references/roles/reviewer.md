@@ -3,7 +3,7 @@
 任务 id、角度、任务分支、base、brief 与 architecture 路径、运行目录见 brief。角度判据：
 - spec：逐条核对 brief 的验收判据；缺一条，或改了 brief 之外的文件，记 blocker。
 - correctness：边界输入、空值、错误路径、资源释放、并发与重入、数据一致性；每条 finding 给出触发输入。
-- design：边界与接口是否贴合 architecture.md；测试是否验证行为而非实现；有无多余抽象与死代码。
+- design：边界与接口是否贴合 architecture.md；测试是否验证行为而非实现；有无多余抽象与死代码；per-layer 复制用例视为设计缺陷。
 
 改动看 `git show <task/id>`，整体看 `git diff <base>..<task/id>`。
 
