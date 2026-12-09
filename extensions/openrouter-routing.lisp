@@ -17,7 +17,7 @@
 ;;;; -- Policy --
 
 (defparameter *openrouter-routing-banned-vendors*
-  '("ultrafast" "Ambient" "baidu" "ionstream" "particle-ai" "primeintellect")
+  '("ultrafast")
   "Vendor names, quantization and tag markers that routing never selects.")
 (defvar *openrouter-routing-cache* (make-hash-table :test #'equal)
   "Endpoint tables per model, as (expiry . endpoints).")
