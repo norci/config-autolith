@@ -39,20 +39,32 @@ a user-local init.lisp change, or a private image commit.
 - Removal condition: replace the helper with a registry-augmentation hook in
   MAKE-DEFAULT-TOOL-REGISTRY; each extension then calls that hook directly.
 - Classification: user-local init.lisp change.
-** resource.read requires every parameter
+** resource.read requires every parameter and scrubs unsupported keys
 
-- Problem: the builtin resource.read schema requires only URI, so a call can
-  omit every window, search, and correction parameter.
+- Problem: the builtin resource.read schema requires only URI and every paging
+  parameter has a default, so an agent can loop on a URI-only read that always
+  returns the same first window.
 - Behavior: extensions/resource-read-required-parameters.lisp rewrites the
-  advertised resource.read schema in every registry so required lists every
-  property, including corrects_previous. Calls must send each property;
-  irrelevant ones accept null. init.lisp loads it after tool-registry-augment.
+  advertised schema in every registry so required lists every property,
+  including corrects_previous. Because the read guards reject the presence, not
+  the value, of parameters that do not apply to a URI scheme, a
+  resource-tool-read :around drops those keys before dispatch and re-applies
+  the base read-capability check it replaces. It also drops an empty query and
+  non-positive counts so the read defaults apply. shell-log: loses line windows
+  and sequence keys; channel: and conversation-resource lose line windows and
+  either sequence keys (with query) or max-results (without query); papercut:
+  also loses query and max-results; agenda: and emacs-current: lose line
+  windows. init.lisp loads it after tool-registry-augment.
 - Scope: user-local init.lisp change. Files: init.lisp,
   extensions/resource-read-required-parameters.lisp.
-- Verification: the live registry's resource.read required vector equals its
-  property keys; a call with only URI is rejected with "required arguments are
-  missing"; a call with all ten properties (null for the irrelevant ones)
-  reads a workspace file; reloading the extension keeps one registrar.
+- Verification: a fresh registry required every property; a call with URI alone
+  was rejected with "required arguments are missing". Full-parameter calls
+  succeeded for workspace:init.lisp, shell-log:, channel:current,
+  papercut:current, fact:relevant, agenda:current, skill:NAME and
+  inference:index; search calls with query and max-results succeeded for
+  shell-log: and channel:current, and papercut: succeeded with a nonempty
+  query. A clean worker with the current Autolith source and the extension
+  asserted the same required vector and scrub results.
 - Removal condition: delete the init.lisp entry and the extension file.
 * Candidates
 
