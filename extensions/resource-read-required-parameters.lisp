@@ -52,6 +52,15 @@
         (remhash "byte-offset" copy)))
     copy))
 
+(defun resource-read--history-arguments (arguments)
+  "Return ARGUMENTS reduced to what conversation and channel history reads accept."
+  (let ((copy (resource-read--without-keys
+               (resource-read--base-arguments arguments)
+               '("start-line" "line-count"))))
+    (if (gethash "query" copy)
+        (resource-read--without-keys copy '("start-sequence" "record-count"))
+        (resource-read--without-keys copy '("max-results")))))
+
 (defgeneric resource-read--applicable-arguments (resource arguments)
   (:documentation
    "Return ARGUMENTS reduced to the keys RESOURCE's read accepts."))
@@ -67,21 +76,11 @@
 
 (defmethod resource-read--applicable-arguments ((resource conversation-resource)
                                                 arguments)
-  (let ((copy (resource-read--without-keys
-               (resource-read--base-arguments arguments)
-               '("start-line" "line-count"))))
-    (if (gethash "query" copy)
-        (resource-read--without-keys copy '("start-sequence" "record-count"))
-        (resource-read--without-keys copy '("max-results")))))
+  (resource-read--history-arguments arguments))
 
 (defmethod resource-read--applicable-arguments ((resource channel-resource)
                                                 arguments)
-  (let ((copy (resource-read--without-keys
-               (resource-read--base-arguments arguments)
-               '("start-line" "line-count"))))
-    (if (gethash "query" copy)
-        (resource-read--without-keys copy '("start-sequence" "record-count"))
-        (resource-read--without-keys copy '("max-results")))))
+  (resource-read--history-arguments arguments))
 
 (defmethod resource-read--applicable-arguments ((resource papercut-resource)
                                                 arguments)

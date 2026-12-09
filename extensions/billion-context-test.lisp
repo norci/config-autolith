@@ -32,32 +32,38 @@
           (gethash "contextLimit" status) 70000)
     status))
 
+(defun billion-context-test--status-stub (ranges)
+  "Stub BILI--COMPRESSION-STATUS to report RANGES for any conversation."
+  (list (cons 'bili--compression-status
+              (lambda (conversation)
+                (declare (ignore conversation))
+                (billion-context-test--status ranges)))))
+
+(defun billion-context-test--check-prompt (prompt total &rest references)
+  "Check PROMPT states TOTAL window tokens and names every REFERENCES string."
+  (assert (stringp prompt))
+  (assert (search (format nil "~D of 70000 window tokens" total) prompt))
+  (dolist (reference references)
+    (assert (search reference prompt))))
+
 (defun billion-context-test--case-prompt-due ()
   "A total above the threshold names every range in the injected prompt."
   (let ((*bili-active-p* t))
     (billion-context-test--with-stubs
-     (list (cons 'bili--compression-status
-                 (lambda (conversation)
-                   (declare (ignore conversation))
-                   (billion-context-test--status
-                    (list (billion-context-test--range 60000 "m1" "m2"))))))
+       (billion-context-test--status-stub
+        (list (billion-context-test--range 60000 "m1" "m2")))
      (lambda ()
-       (let ((prompt (bili--compression-prompt *billion-context-test-a*)))
-         (assert (stringp prompt))
-         (assert (search "60000 of 70000 window tokens" prompt))
-         (assert (search "m1-m2" prompt))
-         (assert (search "compress tool" prompt))
+        (let ((prompt (bili--compression-prompt *billion-context-test-a*)))
+          (billion-context-test--check-prompt prompt 60000 "m1-m2")
+          (assert (search "compress tool" prompt))
          (assert (bili--compression-contribution *billion-context-test-a*)))))))
 
 (defun billion-context-test--case-prompt-idle ()
   "A total below the threshold injects nothing."
   (let ((*bili-active-p* t))
     (billion-context-test--with-stubs
-     (list (cons 'bili--compression-status
-                 (lambda (conversation)
-                   (declare (ignore conversation))
-                   (billion-context-test--status
-                    (list (billion-context-test--range 40000 "m1" "m2"))))))
+       (billion-context-test--status-stub
+        (list (billion-context-test--range 40000 "m1" "m2")))
      (lambda ()
        (assert (null (bili--compression-prompt *billion-context-test-a*)))
        (assert (null (bili--compression-contribution *billion-context-test-a*)))))))
@@ -66,29 +72,20 @@
   "Several small ranges add up past the threshold and are all named."
   (let ((*bili-active-p* t))
     (billion-context-test--with-stubs
-     (list (cons 'bili--compression-status
-                 (lambda (conversation)
-                   (declare (ignore conversation))
-                   (billion-context-test--status
-                    (list (billion-context-test--range 20000 "m1" "m2")
-                          (billion-context-test--range 20000 "m3" "m4")
-                          (billion-context-test--range 20000 "m5" "m6"))))))
+       (billion-context-test--status-stub
+        (list (billion-context-test--range 20000 "m1" "m2")
+              (billion-context-test--range 20000 "m3" "m4")
+              (billion-context-test--range 20000 "m5" "m6")))
      (lambda ()
-       (let ((prompt (bili--compression-prompt *billion-context-test-a*)))
-         (assert (stringp prompt))
-         (assert (search "60000 of 70000 window tokens" prompt))
-         (assert (search "m1-m2" prompt))
-         (assert (search "m3-m4" prompt))
-         (assert (search "m5-m6" prompt)))))))
+        (let ((prompt (bili--compression-prompt *billion-context-test-a*)))
+          (billion-context-test--check-prompt
+           prompt 60000 "m1-m2" "m3-m4" "m5-m6"))))))
 (defun billion-context-test--case-prompt-inactive ()
   "An inactive plugin injects nothing even when a range is due."
   (let ((*bili-active-p* nil))
     (billion-context-test--with-stubs
-     (list (cons 'bili--compression-status
-                 (lambda (conversation)
-                   (declare (ignore conversation))
-                   (billion-context-test--status
-                    (list (billion-context-test--range 9000 "m1" "m2"))))))
+       (billion-context-test--status-stub
+        (list (billion-context-test--range 9000 "m1" "m2")))
      (lambda ()
        (assert (null (bili--compression-prompt *billion-context-test-a*)))))))
 
