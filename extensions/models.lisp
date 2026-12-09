@@ -14,3 +14,13 @@
             :description "Hunyuan hy4 flash"
             :context-window 1048576
             :reasoning-efforts ("none" "minimal" "low" "medium" "high"))))
+(register-openai-compatible-provider
+ :name "nvidia"
+ :description "nvidia"
+ :endpoint "https://integrate.api.nvidia.com/v1/chat/completions"
+ :api-key-environment-variable "NVIDIA_API_KEY"
+ :reasoning-parameter "reasoning_effort"
+ :models '((:name "thinkingmachines/inkling-2-small"
+            :description "thinkingmachines/Inkling 2 Small"
+            :context-window 1048576
+            :reasoning-efforts ("none" "minimal" "low" "medium" "high"))))
