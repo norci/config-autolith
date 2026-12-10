@@ -3,37 +3,53 @@
 (defclass workflow-run-tool (tool)
   ((platform :initarg :platform :initform nil
              :accessor workflow-run-tool-platform))
-  (:documentation "Run a spec-driven task graph: phases, ready sets, child spawning, retries, judge verdicts, merges, and cleanup. PLATFORM overrides the git and spawn operations."))
+  (:documentation "Run a spec-driven task graph: phases, ready sets, child spawning, retries, judge verdicts, merges, and cleanup. PLATFORM overrides the git, prompt, spawn and shell operations."))
+
+(defparameter *workflow-actions*
+  '(("init" (:spec) workflow-run-init)
+    ("extend" (:spec) workflow-run-extend)
+    ("next" nil workflow-run-next)
+    ("spawn" nil workflow-run-spawn)
+    ("complete" (:task :result) workflow-run-complete)
+    ("verify" (:votes) workflow-run-verify)
+    ("resume" nil workflow-run-resume)
+    ("merge" nil workflow-run-merge)
+    ("status" nil workflow-run-status)
+    ("finish" nil workflow-run-finish)))
+
+(defparameter *workflow-arguments*
+  '("spec" "tasks" "task" "result" "commit" "note"
+    "votes" "threshold" "branches" "test"))
+
+(defun workflow--action-entry (action)
+  (or (assoc action *workflow-actions* :test #'string=)
+      (workflow-fail "Unknown action ~S; use init, extend, next, spawn, complete, verify, resume, merge, status, or finish."
+                     action)))
+
+(defun workflow--arguments (table)
+  (loop for name in *workflow-arguments*
+        for keyword = (intern (string-upcase name) :keyword)
+        for value = (tool-argument table name)
+        append (list keyword value)))
 
 (defmethod tool-execute ((tool workflow-run-tool) (context tool-context)
                          (arguments hash-table))
   (handler-case
       (let* ((action (string-downcase (tool-argument arguments "action" :required t)))
              (directory (tool-argument arguments "directory" :required t))
-             (slug (let ((value (tool-argument arguments "slug" :required t)))
-                     (workflow--slug-check value)
-                     value))
-             (repo (workflow--repo-root directory))
-             (args (list :spec (tool-argument arguments "spec")
-                         :tasks (tool-argument arguments "tasks")
-                         :name (tool-argument arguments "name")
-                         :role (tool-argument arguments "role")
-                         :task (tool-argument arguments "task")
-                         :result (tool-argument arguments "result")
-                         :commit (tool-argument arguments "commit")
-                         :note (tool-argument arguments "note")
-                         :votes (tool-argument arguments "votes")
-                         :threshold (tool-argument arguments "threshold")
-                         :branches (tool-argument arguments "branches")
-                         :test (tool-argument arguments "test")))
+             (slug (workflow-check-slug
+                    (tool-argument arguments "slug" :required t)))
              (platform (or (workflow-run-tool-platform tool)
                            (workflow-default-platform)))
-             (command (workflow--command action))
-             (workflow (funcall (workflow-command-prepare command)
-                                context repo slug args platform))
-             (result (funcall (workflow-command-run command) workflow args)))
-        (tool-success (funcall (workflow-command-render command)
-                               workflow result)))
+             (repo (platform-repo-root platform directory))
+             (entry (workflow--action-entry action))
+             (args (workflow--arguments arguments)))
+        (dolist (key (second entry))
+          (unless (getf args key)
+            (workflow-fail "Action ~A needs ~A."
+                           action (string-downcase (symbol-name key)))))
+        (let ((autolith::*tool-lisp-context* context))
+          (tool-success (funcall (third entry) repo slug platform args))))
     (workflow-error (condition)
       (tool-failure (princ-to-string condition)))
     (error (condition)
@@ -46,17 +62,14 @@
    (make-instance 'workflow-run-tool
                   :namespace "workflow"
                   :name "run"
-                  :description "Spec-driven workflow engine. init stores a JSON spec of phases, tasks, dependencies, retries, and verify threshold. next lists ready tasks; spawn starts them as child agents with their role prompt from references/roles/<role>.md prepended (dev gets an isolated worktree); complete records pass/fail and retries; verify aggregates judge votes; merge integrates task branches; status reports progress; finish cleans up."
+                  :description "Spec-driven workflow engine. init stores a JSON spec of phases, tasks, dependencies, retries, and verify threshold. extend appends phases and tasks to an initialized workflow and rewrites spec.json; next lists ready tasks; spawn starts them as child agents with their role prompt from references/roles/<role>.md prepended (dev gets an isolated worktree); complete records pass/fail and retries; verify aggregates judge votes; merge integrates task branches; status reports progress; finish cleans up."
                   :parameters (tool-object-schema
                                (json-object
-                                "action" (tool-string-property "init, next, spawn, complete, verify, resume, merge, status, or finish.")
+                                "action" (tool-string-property "init, extend, next, spawn, complete, verify, resume, merge, status, or finish.")
                                 "directory" (tool-string-property "Repository root.")
                                 "slug" (tool-string-property "Workflow slug: letters, digits, hyphens, underscores.")
-                                "spec" (tool-string-property "Workflow spec as JSON or a path to a JSON file (init).")
+                                "spec" (tool-string-property "Workflow spec as JSON or a path to a JSON file (init), or a JSON fragment with phases and tasks (extend).")
                                 "tasks" (tool-string-property "Comma-separated task ids for spawn.")
-                                "name" (tool-string-property "Legacy ad-hoc child name for spawn.")
-                                "role" (tool-string-property "Legacy ad-hoc child role for spawn; its prompt is prepended from references/roles/<role>.md.")
-                                "task" (tool-string-property "Legacy ad-hoc child brief for spawn.")
                                 "result" (tool-string-property "pass or fail (complete).")
                                 "commit" (tool-string-property "Commit SHA reported by the child (complete).")
                                 "note" (tool-string-property "Optional result note (complete).")

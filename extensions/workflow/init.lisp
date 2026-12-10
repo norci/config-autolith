@@ -14,7 +14,7 @@
                 #:tool-string-property
                 #:json-object
                 #:augment-default-tool-registry
-)
+  )
   (:export #:workflow-register-tools))
 
 (in-package #:autolith/workflow)
@@ -29,5 +29,5 @@
   "Autolith configuration root, the parent of extensions/.")
 
 (dolist (name '("model" "spec" "store" "scheduler" "platform"
-                "present" "runner" "commands" "tool"))
+                "present" "runner" "tool"))
   (load (merge-pathnames (format nil "~A.lisp" name) *workflow-directory*)))

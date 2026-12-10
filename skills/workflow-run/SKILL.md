@@ -34,6 +34,7 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 | 读产物 | `resource.read` `{uri: "workspace:.agent-workflow/<slug>/..."}` |
 | 波次进度 | `plan.update` `{steps}` |
 | 任务图状态机 | `workflow.run` `{action, directory, slug, ...}` |
+| 追加任务图 | `workflow.run` `{action: "extend", directory, slug, spec}` |
 
 `task` 放 brief 全文，路径只作补充。
 
@@ -46,16 +47,16 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 
 ## spec
 
-`workflow.run init` 的 `spec` 传 JSON 字符串或文件路径。最小形状：
+`workflow.run init` 的 `spec` 传 JSON 字符串或文件路径。初始任务图只有 arch 与 gate：
 
 ```json
 {
   "maxParallel": 3,
   "retries": 1,
-  "phases": [{"id": "impl"}, {"id": "review"}],
+  "phases": [{"id": "arch"}, {"id": "gate"}],
   "tasks": [
-    {"id": "t1", "phase": "impl", "role": "dev", "brief": "tasks/t1.md", "dependsOn": []},
-    {"id": "t2", "phase": "review", "role": "reviewer", "brief": "tasks/t2.md", "dependsOn": ["t1"]}
+    {"id": "arch", "phase": "arch", "role": "architect", "brief": "tasks/arch.md", "dependsOn": []},
+    {"id": "gate", "phase": "gate", "role": "gate", "brief": "tasks/gate.md", "dependsOn": ["arch"]}
   ],
   "verify": {"reviewers": 3, "threshold": 0.66},
   "merge": {"test": "make test"}
@@ -66,28 +67,31 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 - `dependsOn` 写任务 id；同 phase 内无依赖的任务并行。
 - `brief` 是路径时先找 `.agent-workflow/<slug>/`，再找仓库根；否则当纯文本。brief 只写任务正文。
 - `role` 默认 `dev`；`dev` 默认带隔离 worktree，其他角色不带；`isolation` 可覆盖。
-- `maxParallel` 默认 3，`retries` 默认 1，`threshold` 默认 0.5。
+- `maxParallel` 默认 3，`retries` 默认 1，`threshold` 默认 0.5；这三项在 `init` 固定，`extend` 只追加 `phases` 与 `tasks`。
 - `merge.test` 写全量测试命令。
+- 实施阶段的 phase 与任务在 gate PASS 后用 `extend` 追加；arch 的 brief 只写 plan，不预写实施任务图。
 
 ## 动作
 
 1. `init`：干净仓库里建 `workflow/<slug>`，写 spec，初始化 pending 任务。参数 `directory`、`slug`、`spec`。
-2. `next`：返回当前 phase 的 ready 集、running 数和 blocked；只读。
-3. `status`：phase 统计、ready、running、blocked、journal；只读。
-4. `spawn`：派 ready 集或 `tasks` 指定的任务。spawn 后不要轮询，等 channel 回报。
-5. `complete`：收到回报后传 `task`、`result`（pass/fail）、`commit`、`note`。pass 带 `commit` 时建 `task/<id>` 分支；fail 在 `attempts <= retries` 时退回 pending。
-6. `verify`：`votes` 传 JSON 数组或逗号分隔的 true/false，`threshold` 传 0..1；输出 `real <true|false>`、`votes R/T`、`threshold X`。
-7. `merge`：默认按 spec 顺序合并已完成的 dev 分支，跑 `merge.test`；也可用 `branches` 指定。
-8. `finish`：输出 `base..HEAD` 日志，删 task 分支，删状态目录。
-9. `resume`：中断后把 `running` 退回 `pending`。
+2. `extend`：向已 init 的 workflow 追加 `phases` 与 `tasks`。`spec` 只接受这两个键；新任务一律 pending，id 不得与已有任务重复，依赖可指向已有或新任务；合并后校验并重写 `spec.json`，已完成任务的状态与 journal 原样保留。
+3. `next`：返回当前 phase 的 ready 集、running 数和 blocked；只读。
+4. `status`：phase 统计、ready、running、blocked、journal；只读。
+5. `spawn`：派 ready 集或 `tasks` 指定的任务。spawn 后不要轮询，等 channel 回报。
+6. `complete`：收到回报后传 `task`、`result`（pass/fail）、`commit`、`note`。pass 带 `commit` 时建 `task/<id>` 分支；fail 在 `attempts <= retries` 时退回 pending。
+7. `verify`：`votes` 传 JSON 数组或逗号分隔的 true/false，`threshold` 传 0..1；输出 `real <true|false>`、`votes R/T`、`threshold X`。
+8. `merge`：默认按 spec 顺序合并已完成的 dev 分支，跑 `merge.test`；也可用 `branches` 指定。
+9. `finish`：输出 `base..HEAD` 日志，删 task 分支，删状态目录。
+10. `resume`：中断后把 `running` 退回 `pending`。
 
 ## 顺序
 
 ```text
-init → next → spawn → (等回报) → complete → next → spawn → … → verify → merge → finish
+init → next → spawn(arch) → complete(arch) → next → spawn(gate) → (REVISE: re-review) → complete(gate) → extend → next → spawn → … → verify → merge → finish
 ```
 
 - `spawn` 前先 `next`；ready 为空且 blocked 非空时先处理依赖或失败任务。
+- 依赖未完成的任务不能 spawn；gate 在 REVISE 轮次里保持 running，不调 `complete`。
 - 同一任务重试后 `attempts` 递增，不要手工改。
 - `verify` 不派评审；评审用 `spawn` 派 reviewer 任务，收齐票再调。
 - `merge` 前确认要合并的任务已 `complete` 为 pass；`finish` 只在合并后调。
@@ -110,19 +114,21 @@ init → next → spawn → (等回报) → complete → next → spawn → … 
 
 ## 架构
 
-派 architect，无 isolation：`workflow.run spawn {directory, slug, name: "architect", role: "architect", task: "<spec 路径与运行目录>"}`。
+arch 与 gate 已在初始任务图里，不要用 `child.spawn` 派它们。
 
-产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收判据。
+arch：`workflow.run spawn {directory, slug, tasks: "arch"}`，无 isolation。产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收判据。回报后 `complete {task: "arch", result: "pass"}`。
 
 ## 架构门禁
 
-派 `gate`，role `gate`，无 isolation，任务写运行目录、spec、architecture、plan、全部 brief 的路径与 architect 名字。结果写 `reviews/architecture.md`。
+`workflow.run spawn {directory, slug, tasks: "gate"}`，role `gate`，无 isolation。brief 写运行目录、spec、architecture、plan、全部 brief 的路径与 architect 名字。结果写 `reviews/architecture.md`。
 
-REVISE 时 gate 把 `reviews/architecture.md` 路径直接发给 architect；主线只计轮次，architect 改完回报 `@parent` 后给 gate 发 `re-review arch r<轮次>`。最多 2 轮。仍 REVISE 就停，把 findings 给用户。
+REVISE 时 gate 把 `reviews/architecture.md` 路径直接发给 architect；主线只计轮次，architect 改完回报 `@parent` 后给 gate 发 `re-review arch r<轮次>`。gate 任务保持 running，不调 `complete`。最多 2 轮。仍 REVISE 就停，把 findings 给用户。
+
+PASS 后主线才 `complete {task: "gate", result: "pass"}`。
 
 ## 实施
 
-用 `workflow.run` 时，把 plan.md 转成任务图 JSON：phase 按波次，dependsOn 按依赖，role `dev`，brief 指到 `tasks/<id>-brief.md`，maxParallel 取波次大小。`init` 后 `next` 取 ready，`spawn` 派发；每个 dev 回报后 `complete`，带 SHA。
+gate PASS 后才用 `extend` 追加实施任务；arch 阶段不预写。`spec` 传片段 `{"phases": [...], "tasks": [...]}`：phase 按波次，dependsOn 按依赖，role `dev`，brief 指到 `tasks/<id>-brief.md`。波次大小不超过 init 的 `maxParallel`。`extend` 后 `next` 取 ready，`spawn` 派发；每个 dev 回报后 `complete`，带 SHA。
 
 - `isolation`：`{"baseline": "<git rev-parse HEAD 的结果>", "artifactKind": "commit-range"}`。
 - 任务正文 = brief 全文。
@@ -131,7 +137,7 @@ dev 回报失败时把原因写进 `log.md`，该任务不派 reviewer，问用�
 
 ## 评审
 
-用 `workflow.run` 时，在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写运行目录、任务 id、角度、`task/<id>`、base、brief 与 architecture 路径、dev 名字。spawn 后 `complete`；票齐后 `verify`。
+用 `workflow.run` 时，用 `extend` 在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写运行目录、任务 id、角度、`task/<id>`、base、brief 与 architecture 路径、dev 名字。spawn 后 `complete`；票齐后 `verify`。
 
 角度判据在 `references/roles/reviewer.md`。
 
@@ -162,3 +168,11 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 ## 角色模板
 
 `references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不会。brief 只写任务参数，不写角色规则。
+
+## Agent 生命周期
+
+- 每个任务（dev、reviewer、最终 review、修复）都新开一个 child；任务结束立即 `child.remove`。不要把同一个 child 复用到另一个任务。
+- 不要重命名或改造上一个任务的 dev/reviewer 来做下一个任务；即使复用 worktree，也要新开 child 并从 baseline 读 brief。
+- 三角度 reviewer 各用一个全新 child；review 轮次可由同一 reviewer 重判自己列的 findings，但不得接管另一个任务或另一个角度。
+- 修复轮次优先原 dev（同一任务）；若原 dev 已跨任务或上下文已污染，新开 dev，把 findings 路径放进 brief。
+- `task` 文本自包含，只写本任务 brief、路径、判据；不要把历史、上一个任务的 diff 或结论塞进新 child。
