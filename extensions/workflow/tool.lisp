@@ -70,6 +70,7 @@
                                 "slug" (tool-string-property "Workflow slug: letters, digits, hyphens, underscores.")
                                 "spec" (tool-string-property "Workflow spec as JSON or a path to a JSON file (init), or a JSON fragment with phases and tasks (extend).")
                                 "tasks" (tool-string-property "Comma-separated task ids for spawn.")
+                                "task" (tool-string-property "Single task id (complete).")
                                 "result" (tool-string-property "pass or fail (complete).")
                                 "commit" (tool-string-property "Commit SHA reported by the child (complete).")
                                 "note" (tool-string-property "Optional result note (complete).")

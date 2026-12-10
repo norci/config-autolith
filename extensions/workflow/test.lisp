@@ -361,6 +361,19 @@
                                 (autolith::tool-result-content result)))))
       (uiop:delete-directory-tree repo :validate t :if-does-not-exist :ignore))))
 
+(fiveam:def-test tool-schema-declares-complete-task ()
+  (let ((registry (make-instance 'autolith::tool-registry)))
+    (workflow-register-tools registry)
+    (let* ((tool (first (autolith::tool-registry-tools registry)))
+           (arguments (json-object "action" "complete"
+                                   "directory" "/tmp/repo"
+                                   "slug" "demo"
+                                   "task" "t1"
+                                   "result" "pass")))
+      (fiveam:is (null (cl-llm-provider-api:provider-schema-argument-diagnostic
+                        (autolith::tool-parameters tool)
+                        arguments))))))
+
 (defun workflow-test-run ()
   (setf *workflow-test-calls* nil)
   (let ((results (fiveam:run 'workflow-suite)))
