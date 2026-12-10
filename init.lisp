@@ -20,7 +20,7 @@
 	))
 
 (setf *conversation-title-generation-output-tokens* 4096
-      *task-default-reasoning-effort* "high"
+      *task-default-reasoning-effort* "low"
       *permissions-model-token-budget* 32768)
 
 (setf dexador.util:*default-proxy* nil)
