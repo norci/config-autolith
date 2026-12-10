@@ -10,7 +10,10 @@ description: 开发时：spec 状态机驱动。
 确认 spec 前不做：打开项目源码、依赖源码或测试文件；在仓库里检索实现；运行导入、探针与测试。
 
 spec 确认后，只读 spec、architecture、plan、子代理回报与 review 结论；源码与测试由子代理读。派活给路径与判据，不贴 diff。
+
 用户中途提出改范围、验收判据、测试策略或架构时，主线只做路由：不读源码/测试，不做设计。把请求交给 architect，更新 architecture、plan、test-plan 与受影响 brief，重跑架构门禁后再派 dev。纯文案、注释、行号偏移可直接做，但要写 log。
+
+dev 报告需要 brief 之外的默认值、回退分支、数据转换、公共接口或数据结构时，主线把缺口交回 architect 更新 architecture 与受影响 brief，重跑架构门禁后再派 dev；不让 dev 自行补全。
 
 单任务直接做；强耦合改动，一个 dev + 一个 reviewer；不要为每个小步骤建 agent。
 
@@ -22,6 +25,8 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 - 子代理超出能力或需要用户决定时回报 `BLOCKED: <问题>`，不猜。
 - 同一任务 15 分钟无回报，发一次 nudge；再 10 分钟无回报，删掉重派或问用户。
 - 每次 handoff 与轮次写进 `log.md`。
+- 只等 `@parent` 回报、读 verdict 文件或 `workflow.run status`；不要没事找事代替等待。
+
 ## 工具调用
 
 | 动作 | 调用 |
@@ -108,7 +113,7 @@ init → next → spawn(arch) → complete(arch) → next → spawn(gate) → (R
 ## 澄清
 
 需求有歧义时，列出不确定点与可选项，一次问用户；用户回答连同既有 epic/PRD/architecture 是 spec 的输入。
-写 `spec.md`：目标、验收判据、非目标、约束。每条判据在交付时能判真假。不写实现方案。
+写 `spec.md`：目标、验收判据、非目标、约束。每条验收判据带稳定编号，architecture、brief 与测试通过该编号引用。交付时每条判据可判真假。不写实现方案。
 写完自检：本轮是否打开过源码、依赖源码、测试文件，或跑过探针？是，则停手说明越界，删掉据此写下的判据，只按用户原话与既有文档重写。
 用户确认 spec 后才派活。
 
@@ -116,7 +121,9 @@ init → next → spawn(arch) → complete(arch) → next → spawn(gate) → (R
 
 arch 与 gate 已在初始任务图里，不要用 `child.spawn` 派它们。
 
-arch：`workflow.run spawn {directory, slug, tasks: "arch"}`，无 isolation。产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收判据。回报后 `complete {task: "arch", result: "pass"}`。
+arch：`workflow.run spawn {directory, slug, tasks: "arch"}`，无 isolation。产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收编号。每份 brief 含行为增量表。回报后 `complete {task: "arch", result: "pass"}`。
+
+主线核对每份 brief 的行为增量表存在且字段齐全，再进入架构门禁。
 
 ## 架构门禁
 
@@ -167,7 +174,7 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 ## 角色模板
 
-`references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不会。brief 只写任务参数，不写角色规则。
+`references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不前置角色模板。主线不把会话中选中的技能视为子代理已继承的规则；子代理需要的约束写入角色模板或 brief。brief 只写任务参数，不写角色规则。
 
 ## Agent 生命周期
 
@@ -176,3 +183,4 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 - 三角度 reviewer 各用一个全新 child；review 轮次可由同一 reviewer 重判自己列的 findings，但不得接管另一个任务或另一个角度。
 - 修复轮次优先原 dev（同一任务）；若原 dev 已跨任务或上下文已污染，新开 dev，把 findings 路径放进 brief。
 - `task` 文本自包含，只写本任务 brief、路径、判据；不要把历史、上一个任务的 diff 或结论塞进新 child。
+- 停止不需要的 child 时直接 `child.remove`
