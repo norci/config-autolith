@@ -10,25 +10,22 @@
 			  "rust:rust-analyzer"
 			  "python:uvx,ty,server"
 			  "javascript:bunx,--bun,typescript-language-server,--stdio"
-			  "typescript:bunx,--bun,typescript-language-server,--stdio")
-			 :DIRECTORY :WORKSPACE)
+			  "typescript:bunx,--bun,typescript-language-server,--stdio"))
 		  :APPROVAL :ALLOW
 		  :STARTUP-TIMEOUT-SECONDS 10
 		  :TOOL-TIMEOUT-SECONDS 30)
-	   (:NAME "hy-repl" :TRANSPORT
+	   (:NAME "bili" :TRANSPORT
 		  (:TYPE :STDIO
-			 :COMMAND "uvx"
-			 :ARGUMENTS
-			 ("--from" "/home/josephx/code/hy-repl-mcp" "hy-repl-mcp")
-			 :DIRECTORY :WORKSPACE)
-		  :APPROVAL :PROMPT
+			 :COMMAND "bunx"
+			 :ARGUMENTS ("--bun" "billion-context" "mcp"))
+		  :APPROVAL :ALLOW
+		  :REQUIRED-P T
 		  :STARTUP-TIMEOUT-SECONDS 10
-		  :TOOL-TIMEOUT-SECONDS 300)
+		  :TOOL-TIMEOUT-SECONDS 60)
 	   (:NAME "lightpanda" :TRANSPORT
 		  (:TYPE :STDIO
 			 :COMMAND "uvx"
-			 :ARGUMENTS ("lightpanda" "mcp")
-			 :DIRECTORY :WORKSPACE)
+			 :ARGUMENTS ("lightpanda" "mcp"))
 		  :APPROVAL :READ-ONLY
 		  :STARTUP-TIMEOUT-SECONDS 10
 		  :TOOL-TIMEOUT-SECONDS 60)

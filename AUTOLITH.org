@@ -30,7 +30,7 @@ a user-local init.lisp change, or a private image commit.
   entry and resolves the symbol on every call, so reloading an extension
   takes effect without stacking wrappers.
 - Scope: user-local init.lisp change. Files: init.lisp,
-  extensions/tool-registry-augment.lisp, extensions/billion-context.lisp,
+    extensions/tool-registry-augment.lisp, extensions/billion-context/init.lisp,
   extensions/lisp-ast-tools.lisp, extensions/web-search.lisp.
 - Verification: fresh worker with current Autolith loaded the four files;
   MAKE-DEFAULT-TOOL-REGISTRY was #'AUGMENTED-MAKE-DEFAULT-TOOL-REGISTRY, the
@@ -38,6 +38,37 @@ a user-local init.lisp change, or a private image commit.
   registry contained bili.*, lisp-ast.* and web.search.
 - Removal condition: replace the helper with a registry-augmentation hook in
   MAKE-DEFAULT-TOOL-REGISTRY; each extension then calls that hook directly.
+- Classification: user-local init.lisp change.
+** MCP tool reconciliation augmentation
+
+- Problem: the billion-context extension registered its bili.* wrappers by
+  wrapping MCP-TOOL-REGISTRY-AUGMENT. With an MCP pool, optional servers are
+  discovered after that call, so the wrapper saw no discovered tools and never
+  reran; the wrappers appeared only after a manual BILI-REGISTER-WRAPPERS call.
+- Behavior: extensions/tool-registry-augment.lisp also wraps
+  MCP-TOOL-REGISTRY--RECONCILE-ACTIVE-TOOLS once and keeps
+  *MCP-TOOL-REGISTRY-AUGMENTATIONS* as a list of registrar symbols. Each
+  extension calls AUGMENT-MCP-TOOL-REGISTRY once with its registrar symbol.
+  billion-context registers BILI-REGISTER-WRAPPERS, which synchronizes the
+  bili.* wrappers with the discovered bili MCP tools: it adds missing wrappers,
+  replaces same-named ones in place, and removes wrappers whose tool is gone.
+- Root cause of the startup hang: BILI--DISCOVERED-TOOLS called
+  MCP-TOOL-REGISTRY-DISCOVERED-TOOLS from inside the reconciliation. With a
+  deferred pool that function re-enters MCP-TOOL-REGISTRY-REFRESH; the worker
+  died with a protocol EOF and Autolith hung on startup. BILI--DISCOVERED-TOOLS
+  now reads MCP-REGISTRY-BINDING-DISCOVERED-TOOLS directly.
+- Scope: user-local init.lisp change. Files: init.lisp,
+  extensions/tool-registry-augment.lisp, extensions/billion-context/init.lisp.
+- Verification: after a restart and without manual registration, the agent
+  registry contains six bili-tool wrappers once bili discovery completes; a
+  provider request declares them; MCP refresh and a second extension reload
+  keep one registrar and six wrappers; wrapper order is unchanged when the
+  discovered tools are unchanged.
+  The deferred pool path is the regression test: helper-only refresh passed,
+  the old reader with the registrar killed a fresh worker, and the direct read
+  returned six wrappers on the same path.
+- Removal condition: replace both shared wrappers with registry-level change
+  notifications; delete the init.lisp entries and the extension files.
 - Classification: user-local init.lisp change.
 ** resource.read requires every parameter and scrubs unsupported keys
 
