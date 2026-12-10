@@ -11,7 +11,7 @@
 	"resource-read-required-parameters"
 	"openrouter-routing"
         "always-selected-skills"
-        "billion-context"
+        "billion-context/init"
         "lisp-ast-tools"
         ;; "personal-instructions"
         ;; "reminder"

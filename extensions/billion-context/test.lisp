@@ -1,4 +1,4 @@
-(in-package #:autolith)
+(in-package #:autolith/billion-context)
 
 (defparameter *billion-context-test-a*
   (make-instance 'conversation :identifier "billion-context-test-a"
@@ -11,7 +11,7 @@
   (let ((saved (mapcar (lambda (binding) (cons (car binding) (symbol-function (car binding)))) bindings)))
     (unwind-protect
          (progn (dolist (binding bindings) (setf (symbol-function (car binding)) (cdr binding)))
-                  (clrhash *bili-status-cache*)
+                    (clrhash *status-cache*)
                   (funcall thunk))
       (dolist (pair saved) (setf (symbol-function (car pair)) (cdr pair))))))
 
@@ -48,7 +48,7 @@
 
 (defun billion-context-test--case-prompt-due ()
   "A total above the threshold names every range in the injected prompt."
-  (let ((*bili-active-p* t))
+    (let ((*active-p* t))
     (billion-context-test--with-stubs
        (billion-context-test--status-stub
         (list (billion-context-test--range 60000 "m1" "m2")))
@@ -60,7 +60,7 @@
 
 (defun billion-context-test--case-prompt-idle ()
   "A total below the threshold injects nothing."
-  (let ((*bili-active-p* t))
+    (let ((*active-p* t))
     (billion-context-test--with-stubs
        (billion-context-test--status-stub
         (list (billion-context-test--range 40000 "m1" "m2")))
@@ -70,7 +70,7 @@
 
 (defun billion-context-test--case-prompt-many ()
   "Several small ranges add up past the threshold and are all named."
-  (let ((*bili-active-p* t))
+    (let ((*active-p* t))
     (billion-context-test--with-stubs
        (billion-context-test--status-stub
         (list (billion-context-test--range 20000 "m1" "m2")
@@ -82,16 +82,16 @@
            prompt 60000 "m1-m2" "m3-m4" "m5-m6"))))))
 (defun billion-context-test--case-prompt-inactive ()
   "An inactive plugin injects nothing even when a range is due."
-  (let ((*bili-active-p* nil))
+    (let ((*active-p* nil))
     (billion-context-test--with-stubs
-       (billion-context-test--status-stub
+      (billion-context-test--status-stub
         (list (billion-context-test--range 9000 "m1" "m2")))
      (lambda ()
        (assert (null (bili--compression-prompt *billion-context-test-a*)))))))
 
 (defun billion-context-test--case-prompt-unreachable ()
   "A proxy that does not answer injects nothing."
-  (let ((*bili-active-p* t))
+    (let ((*active-p* t))
     (billion-context-test--with-stubs
      (list (cons 'bili--compression-status
                  (lambda (conversation) (declare (ignore conversation)) nil)))
@@ -132,7 +132,7 @@
                  (lambda (&rest arguments) (declare (ignore arguments)) nil))
            (cons 'bili--start-proxy (lambda () (setf spawned t))))
      (lambda ()
-       (let ((*bili-proxy-start-p* nil))
+        (let ((*start-p* nil))
          (assert (null (bili-ensure-proxy :timeout 1)))
          (assert (not spawned)))))))
 
@@ -151,7 +151,7 @@
 
 (defun billion-context-test--case-replay-installs-reading ()
   (let* ((application (make-instance 'application))
-         (*bili-active-p* t)
+          (*active-p* t)
          (*active-application* application))
     (setf (application-provider application) nil
           (application-tool-registry application) (make-instance 'tool-registry))
@@ -185,7 +185,7 @@
        (assert (eql 1234 (getf (conversation-context-usage-sample *billion-context-test-a*) :tokens)))))))
 
 (defun billion-context-test--case-replay-skips-without-application ()
-  (let ((*bili-active-p* t)
+    (let ((*active-p* t)
         (*active-application* nil)
         (sample-calls 0))
     (setf (conversation-context-usage-sample *billion-context-test-a*) nil)
