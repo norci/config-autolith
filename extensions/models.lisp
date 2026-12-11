@@ -24,3 +24,10 @@
             :description "thinkingmachines/Inkling 2 Small"
             :context-window 1048576
             :reasoning-efforts ("none" "minimal" "low" "medium" "high"))))
+
+(when (fboundp 'register-systemone-provider)
+  (register-systemone-provider
+   :name        "ollama-systemone"
+   :description "Ollama SystemOne decision endpoint"
+   :endpoint    "http://127.0.0.1:11434/v1/systemone"
+   :models      '("tev1:0.8b")))

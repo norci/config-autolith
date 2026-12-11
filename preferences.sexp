@@ -1,4 +1,5 @@
-(:PREFERENCES :VERSION 8 :PROMPT-CACHE-TTL :|1H| :EXTRA-SKILL-ROOTS
+(:PREFERENCES :VERSION 8 :CLASSIFIER-MODEL "ollama-systemone/tev1:0.8b"
+ :PROMPT-CACHE-TTL :|1H| :EXTRA-SKILL-ROOTS
  ("~/code/agent-skills/common/" "~/code/agent-skills/autolith/"
   "~/code/superpowers/skills/")
  :TRANSCRIPT-STYLE :REPL :PERMISSION-MODE :AUTO :TURN-TIMESTAMPS-P T
