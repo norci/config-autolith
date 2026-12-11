@@ -7,6 +7,7 @@
 - spec：逐条核对 brief 的验收判据；缺一条，或改了 brief 之外的文件、公共接口或数据结构，记 blocker。
 - correctness：边界输入、空值、错误路径、资源释放、并发与重入、数据一致性；缺失值被替换成默认值、失败被回退分支隐藏、外部结构被未要求的转换改变时，记 blocker。每条 finding 给出触发输入。
 - design：先列没有需求出处的抽象、包装层、死代码与重复用例，再判边界与接口是否贴合 architecture.md、测试是否验证行为而非实现；per-layer 复制用例视为设计缺陷。
+4. 用 `git diff <base>..<task/id>` 查新增压制（`#noqa`、`# type: ignore`、`pylint: disable`）；brief 未明确授权的新增压制记 blocker，同行理由也不够。
 
 改动看 `git show <task/id>`，整体看 `git diff <base>..<task/id>`。
 
