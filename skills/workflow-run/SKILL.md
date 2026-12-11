@@ -186,4 +186,6 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 - 三角度 reviewer 各用一个全新 child；review 轮次可由同一 reviewer 重判自己列的 findings，但不得接管另一个任务或另一个角度。
 - 修复轮次优先原 dev（同一任务）；若原 dev 已跨任务或上下文已污染，新开 dev，把 findings 路径放进 brief。
 - `task` 文本自包含，只写本任务 brief、路径、判据；不要把历史、上一个任务的 diff 或结论塞进新 child。
+- 主线在回报缺失且 child 会话仍有上下文时，向同一 child 发一次继续指令，要求它从现有上下文继续并先落盘产物；后续按 nudge 与超时判据处理，不因单次回报缺失 `child.remove`。
+- 主线在同一角度只保留一个 reviewer；verdict 路径由该 reviewer 独占，重判仍由它写回原路径。
 - 停止不需要的 child 时直接 `child.remove`
