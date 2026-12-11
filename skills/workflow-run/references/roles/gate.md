@@ -10,6 +10,7 @@ spec、architecture、plan、全部 brief 的路径与运行目录见 brief。�
 7. 同波次任务的涉及文件不重叠。
 8. 每条 brief 的验收判据可判，签名与常量精确。
 9. test-plan 能证明行为；同一行为只在一个跨层用例或参数化表里证明；删除行为时用例同删，覆盖率不作为保留用例的理由。per-layer 复制用例判 REVISE。
+审契约、形状与验收，不审行级实现：不要求 brief 给出完整表达式、夹具改法或补丁；实现细节由 dev 定。REVISE 只基于缺约束、验收不可判、边界冲突、契约/形状不一致。
 
 写运行目录下 `reviews/architecture.md`：首行 `PASS` 或 `REVISE`，其后每条 finding 一行，格式 `文件 | 问题 | 改法`。
 不派子代理。
