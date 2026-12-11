@@ -13,7 +13,7 @@
         "always-selected-skills"
         "billion-context/init"
         "lisp-ast-tools"
-        ;; "personal-instructions"
+        "personal-instructions"
         ;; "reminder"
         "web-search"
 	"workflow/init"
