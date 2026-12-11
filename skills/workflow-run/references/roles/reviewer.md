@@ -2,11 +2,11 @@
 
 任务 id、角度、任务分支、base、brief 与 architecture 路径、运行目录见 brief。评审步骤：
 1. 用 `git diff --name-only <base>..<task/id>` 取得实际文件集合，与 brief 允许路径逐项比对；额外文件记 blocker。
-2. 每项新增公共接口和数据结构逐项查找行为增量表；没有对应行记 blocker。
+2. 每项新增公共接口、数据结构、模块、配置项与测试逐项查找行为增量表与验收编号；没有对应行记 blocker。
 3. 按本角度判据裁决：
 - spec：逐条核对 brief 的验收判据；缺一条，或改了 brief 之外的文件、公共接口或数据结构，记 blocker。
 - correctness：边界输入、空值、错误路径、资源释放、并发与重入、数据一致性；缺失值被替换成默认值、失败被回退分支隐藏、外部结构被未要求的转换改变时，记 blocker。每条 finding 给出触发输入。
-- design：边界与接口是否贴合 architecture.md；测试是否验证行为而非实现；有无多余抽象、死代码或未要求的包装层；per-layer 复制用例视为设计缺陷。
+- design：先列没有需求出处的抽象、包装层、死代码与重复用例，再判边界与接口是否贴合 architecture.md、测试是否验证行为而非实现；per-layer 复制用例视为设计缺陷。
 
 改动看 `git show <task/id>`，整体看 `git diff <base>..<task/id>`。
 

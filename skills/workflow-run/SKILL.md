@@ -13,7 +13,7 @@ spec 确认后，只读 spec、architecture、plan、子代理回报与 review �
 
 用户中途提出改范围、验收判据、测试策略或架构时，主线只做路由：不读源码/测试，不做设计。把请求交给 architect，更新 architecture、plan、test-plan 与受影响 brief，重跑架构门禁后再派 dev。纯文案、注释、行号偏移可直接做，但要写 log。
 
-dev 报告需要 brief 之外的默认值、回退分支、数据转换、公共接口或数据结构时，主线把缺口交回 architect 更新 architecture 与受影响 brief，重跑架构门禁后再派 dev；不让 dev 自行补全。
+dev 报告需要 brief 之外的默认值、回退分支、数据转换、公共接口或数据结构时，主线把缺口交回 architect 更新 architecture 与受影响 brief，重跑架构门禁后再派 dev；spec 层面的缺口先问用户补 spec。不让 dev 自行补全。
 
 单任务直接做；强耦合改动，一个 dev + 一个 reviewer；不要为每个小步骤建 agent。
 
@@ -114,6 +114,7 @@ init → next → spawn(arch) → complete(arch) → next → spawn(gate) → (R
 
 需求有歧义时，列出不确定点与可选项，一次问用户；用户回答连同既有 epic/PRD/architecture 是 spec 的输入。
 写 `spec.md`：目标、验收判据、非目标、约束。每条验收判据带稳定编号，architecture、brief 与测试通过该编号引用。交付时每条判据可判真假。不写实现方案。
+非目标逐条写：不支持的形状、不保留的兼容层、不新增的配置项与模块。spec 未写的默认值、回退分支与数据转换不实现；实现确需时回报 `BLOCKED`，先问用户补 spec。
 写完自检：本轮是否打开过源码、依赖源码、测试文件，或跑过探针？是，则停手说明越界，删掉据此写下的判据，只按用户原话与既有文档重写。
 用户确认 spec 后才派活。
 
@@ -122,8 +123,9 @@ init → next → spawn(arch) → complete(arch) → next → spawn(gate) → (R
 arch 与 gate 已在初始任务图里，不要用 `child.spawn` 派它们。
 
 arch：`workflow.run spawn {directory, slug, tasks: "arch"}`，无 isolation。产出 `architecture.md`、`plan.md`、`tasks/<id>-brief.md`。plan.md 每行一个任务：id、波次、依赖、涉及文件、验收编号。每份 brief 含行为增量表。回报后 `complete {task: "arch", result: "pass"}`。
+行为增量表表头写本任务产品码净增上限（行数与字节；无新行为时为零）。新增模块、协议或配置项在表里写它替换掉的旧实现与调用点，写不出的不建；同一语义只留一种形状。
 
-主线核对每份 brief 的行为增量表存在且字段齐全，再进入架构门禁。
+主线核对每份 brief 的行为增量表存在、字段齐全、净增上限与替换关系可判，再进入架构门禁。
 
 ## 架构门禁
 
@@ -167,10 +169,11 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 ## 收尾
 
 派 2 个 reviewer 审 `base..tip` 的全量 diff，角度同评审，另加跨任务交互与回归。role `reviewer`；brief 写运行目录、`spec.md`、`workflow/<slug>`、`base..tip`。
+全量评审的 brief 另附预算与溯源：产品码行数与字节不超过基线（spec 明确新增的除外）；公开符号、配置项与测试逐条指到验收编号，非目标列出的形状、兼容层、配置与模块不得出现；指不到的按 blocker 计。
 
 有 FAIL 时派新 dev 修（isolation，baseline 取当前 tip），把 findings 路径放进新 dev 的 brief；合并后重审。
 
-通过后把 `git log --oneline base..tip` 写进 `log.md`，回报用户分支名与提交列表。
+通过后主线在 tip 上自己跑全量门禁与 `wc -l`、`wc -c`，核对预算与非目标，再把 `git log --oneline base..tip` 写进 `log.md`，回报用户分支名与提交列表。
 
 ## 角色模板
 
