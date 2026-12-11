@@ -10,7 +10,6 @@
 	"models"
 	"resource-read-required-parameters"
 	"openrouter-routing"
-        "always-selected-skills"
         "billion-context/init"
         "lisp-ast-tools"
         "personal-instructions"
