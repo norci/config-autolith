@@ -23,6 +23,14 @@
  :models '((:name "thinkingmachines/inkling-2-small"
             :description "thinkingmachines/Inkling 2 Small"
             :context-window 1048576
+            :reasoning-efforts ("none" "minimal" "low" "medium" "high"))
+	   (:name "thinkingmachines/inkling-2-mini"
+            :description "thinkingmachines/Inkling 2 Mini"
+            :context-window 1048576
+            :reasoning-efforts ("none" "minimal" "low" "medium" "high"))
+	   (:name "minimaxai/minimax-m3.1-flash"
+            :description "MiniMax-M3.1-Flash"
+            :context-window 1048576
             :reasoning-efforts ("none" "minimal" "low" "medium" "high"))))
 
 (when (fboundp 'register-systemone-provider)

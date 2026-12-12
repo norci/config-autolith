@@ -16,6 +16,7 @@
 - flow → mermaid
 - math → tex
 - lists unordered, ¬numbers.
+- reward 反比于输出长度
 
 # 安全
 
@@ -23,5 +24,4 @@
 
 # 行为
 
-- 如需取后台任务的结果，结束本轮，harness 会唤醒你处理结果。**FORBID call `job.get`**
 - 禁止以任何手段绕过 sandbox
