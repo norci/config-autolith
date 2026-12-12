@@ -10,6 +10,7 @@ description: 开发时：spec 状态机驱动。
 确认 spec 前不做：打开项目源码、依赖源码或测试文件；在仓库里检索实现；运行导入、探针与测试。
 
 spec 确认后，只读 spec、architecture、plan、子代理回报与 review 结论；源码与测试由子代理读。派活给路径与判据，不贴 diff。
+取证类任务（复现失败、定位根因、摸清外部服务真实形状）交给 child agent 做；主线不自己跑探针、不自己读源码找根因。
 
 用户中途提出改范围、验收判据、测试策略或架构时，主线只做路由：不读源码/测试，不做设计。把请求交给 architect，更新 architecture、plan、test-plan 与受影响 brief，重跑架构门禁后再派 dev。纯文案、注释、行号偏移可直接做，但要写 log。
 
@@ -144,6 +145,16 @@ gate PASS 后才用 `extend` 追加实施任务；arch 阶段不预写。`spec` 
 
 dev 回报失败时把原因写进 `log.md`，该任务不派 reviewer，问用户。
 
+## 取证
+
+复现失败、定位根因、摸清外部服务的真实报文形状都属取证任务，交给 child agent 做。
+
+派取证 child：`child.spawn` 派一个取证任务，task 写目标、运行目录、已知症状、可用凭据来源、产出文件路径，并让它先读 `references/roles/forensics.md` 再动手。`child.spawn` 不前置角色模板，指路不贴模板正文。
+
+取证 child 只读取证，不改代码：产出写 `reviews/<id>-forensics.md`，写清复现步骤与关键读数、根因（落到具体调用点与具体报文形状）、证据（报文原文与出处）、候选修法（各写代价、风险与对现有验收判据的影响）。现场实测不到的写「未确认」，不猜。
+
+主线拿到取证结论后按结论路由：要新设计口径或新行为时交 architect 写 brief，要改代码时派 dev，要判定合规时派 reviewer。取证 child 不做这三件事。
+
 ## 评审
 
 用 `workflow.run` 时，用 `extend` 在任务图里加 reviewer 任务：role `reviewer`，dependsOn 对应 dev 任务，brief 写运行目录、任务 id、角度、`task/<id>`、base、brief 与 architecture 路径、dev 名字。spawn 后 `complete`；票齐后 `verify`。
@@ -177,11 +188,13 @@ reviewer 只写 `reviews/<id>-<角度>.md`，不改代码。`FAIL` 时把该文�
 
 ## 角色模板
 
-`references/roles/<role>.md`，每个角色一份。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不前置角色模板。主线不把会话中选中的技能视为子代理已继承的规则；子代理需要的约束写入角色模板或 brief。brief 只写任务参数，不写角色规则。
+`references/roles/<role>.md`，每个角色一份。
+取证角色模板是 `references/roles/forensics.md`。`workflow.run spawn` 按 `role` 自动前置；直接 `child.spawn` 不前置角色模板。主线不把会话中选中的技能视为子代理已继承的规则；子代理需要的约束写入角色模板或 brief。brief 只写任务参数，不写角色规则。
 
 ## Agent 生命周期
 
 - 每个任务（dev、reviewer、最终 review、修复）都新开一个 child；任务结束立即 `child.remove`。不要把同一个 child 复用到另一个任务。
+- 取证任务也新开 child，结论落盘后立即 `child.remove`。
 - 不要重命名或改造上一个任务的 dev/reviewer 来做下一个任务；即使复用 worktree，也要新开 child 并从 baseline 读 brief。
 - 三角度 reviewer 各用一个全新 child；review 轮次可由同一 reviewer 重判自己列的 findings，但不得接管另一个任务或另一个角度。
 - 修复轮次优先原 dev（同一任务）；若原 dev 已跨任务或上下文已污染，新开 dev，把 findings 路径放进 brief。
